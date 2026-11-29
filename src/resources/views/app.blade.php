@@ -19,14 +19,15 @@
             })();
         </script>
 
-        {{-- Inline style to set the HTML background color based on our theme in app.css --}}
+        {{-- Inline style to set the HTML background color before app.css loads.
+             Must mirror --background in resources/css/app.css. --}}
         <style>
             html {
-                background-color: oklch(1 0 0);
+                background-color: #f8f7fc;
             }
 
             html.dark {
-                background-color: oklch(0.145 0 0);
+                background-color: #15131d;
             }
         </style>
 
