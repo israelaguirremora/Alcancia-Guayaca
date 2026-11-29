@@ -22,6 +22,10 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: Validación en el servidor con mensajes en español: montos como texto validados con Money y errores de dominio mostrados como error general del formulario.
 - 2026-11-29: Pruebas de controladores (acceso de invitados, cuentas, tarjetas y categorías), del formato de montos en pantalla y de la zona horaria configurada.
 
+### Eliminado
+- 2026-11-29: Componentes antiguos de navegación del kit sin uso: `app-shell`, `app-content`, `app-sidebar`, `app-sidebar-header`, `app-header`, `nav-main`, `nav-footer`, `nav-user`, `user-menu-content`, `user-info`, `breadcrumbs` y `app-logo`.
+- 2026-11-29: Layouts del kit sin uso: `app-header-layout`, `app-sidebar-layout`, `auth-card-layout` y `auth-split-layout`. Se conserva `auth-simple-layout`, que usan el inicio de sesión y las demás pantallas de autenticación.
+
 ### Cambiado
 - 2026-11-28: El contenedor de Vite incluye PHP (se construye sobre la imagen `app`), porque el plugin Wayfinder del starter kit ejecuta `php artisan wayfinder:generate`.
 - 2026-11-28: Registro de usuarios desactivado: se quitó la característica de registro de Fortify, la página de registro y sus enlaces en las pantallas de bienvenida e inicio de sesión.
@@ -34,6 +38,7 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: El contenido usa todo el ancho disponible (tope configurable en una sola variable CSS, sin tope por defecto); cuentas, tarjetas y categorías se muestran como tarjetas en una cuadrícula responsiva.
 - 2026-11-29: Nueva paleta basada en GitHub Primer (`@primer/primitives` 11.10.0, licencia MIT verificada), con tokens semánticos en claro y oscuro: acento azul para botones primarios, dinero disponible e información; verde para ingresos y lo positivo; rojo para gastos, deuda y acciones destructivas; amarillo para avisos. Se retiró la paleta pastel.
 - 2026-11-29: Se retiró el menú flotante de cristal y sus estilos.
+- 2026-11-29: El control para contraer o expandir el menú pasó del pie a la cabecera de la barra lateral: con la barra expandida, botón de solo icono a la derecha de "Alcancía Guayaca"; con la barra contraída, siempre visible justo debajo del icono de la alcancía. Tiene nombre accesible ("Contraer menú" / "Expandir menú") y un tooltip con el atajo (`Ctrl+B` / `⌘B`). En el cajón móvil no aparece.
 
 ### Corregido
 - 2026-11-28: `podman exec` fallaba en los contenedores creados por `podman compose` (`crun: write to /proc/self/oom_score_adj: Permission denied`) porque un proceso sin privilegios no puede bajar su `oom_score_adj` y los contenedores se creaban con un valor menor que el de la sesión. Se resolvió fijando `oom_score_adj` en los servicios de compose (`OOM_SCORE_ADJ`, exportado por `./dev`); `./dev shell`, `./dev artisan` y `./dev psql` dejaron de usar contenedores efímeros (`run --rm`) y volvieron a `podman exec`.
@@ -44,4 +49,7 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-28: Las pantallas del kit (inicio de sesión, ajustes) siguen en inglés hasta un prompt de traducción posterior.
 - 2026-11-29: Las pantallas de Ajustes siguen en inglés y con el estilo del kit hasta un prompt de traducción.
 - 2026-11-29: El saldo inicial de una cuenta no se puede editar todavía.
-- 2026-11-29: La barra lateral, el cajón y los tooltips del kit ahora se usan; quedan sin uso los componentes antiguos de navegación del kit (barra lateral original, cabecera, menú de usuario, migas de pan, logo) y otros componentes de interfaz que la aplicación no emplea.
+- 2026-11-29: Quedan sin uso componentes de interfaz del kit (`components/ui/*`) que la aplicación no emplea; se revisarán después del 2C.
+- 2026-11-29: Tras retirar la navegación antigua quedan sin uso los hooks `use-initials` y `use-mobile-navigation` (los hooks quedan fuera del alcance del 2B.2a).
+- 2026-11-29: `vp check` informa problemas de formato previos en `finance/account-dialogs.tsx`, `finance/category-dialogs.tsx`, `finance/form-fields.tsx`, `pages/accounts/index.tsx`, `pages/categories/index.tsx` y `pages/settings/profile.tsx`.
+- 2026-11-29: El botón de contraer o expandir el menú mide 32 px en escritorio (el ancho de la barra contraída no admite 44 px).
