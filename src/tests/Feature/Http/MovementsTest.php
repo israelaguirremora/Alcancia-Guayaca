@@ -26,7 +26,7 @@ describe('listing', function () {
     beforeEach(fn () => signInForMovements());
 
     it('lists the current month by default, newest first, without deleted movements', function () {
-        $bank = makeAccount('Banco');
+        $bank = makeAccount('Banco', AccountType::Savings, '100');
         $food = makeCategory('Comida', CategoryKind::Expense);
 
         $old = $this->movements->recordExpense($bank, $food, money('5'), '2026-11-02', Nature::Necessary);
@@ -69,9 +69,9 @@ describe('listing', function () {
     });
 
     it('filters by account and offers archived accounts that have movements', function () {
-        $bank = makeAccount('Banco');
-        $cash = makeAccount('Efectivo', AccountType::Cash);
-        $old = makeAccount('Antigua');
+        $bank = makeAccount('Banco', AccountType::Savings, '100');
+        $cash = makeAccount('Efectivo', AccountType::Cash, '100');
+        $old = makeAccount('Antigua', AccountType::Savings, '100');
         makeAccount('Vacía archivada');
 
         $this->movements->recordExpense($bank, null, money('5'), '2026-11-02', Nature::Want);
@@ -95,7 +95,7 @@ describe('listing', function () {
     });
 
     it('shows a transfer as a single row, also when filtering by either account', function () {
-        $bank = makeAccount('Banco');
+        $bank = makeAccount('Banco', AccountType::Savings, '100');
         $cash = makeAccount('Efectivo', AccountType::Cash);
         $transfer = $this->movements->recordTransfer($bank, $cash, money('40'), '2026-11-05');
 
@@ -329,7 +329,7 @@ describe('update and destroy', function () {
     });
 
     it('soft deletes both rows of a transfer', function () {
-        $bank = makeAccount('Banco');
+        $bank = makeAccount('Banco', AccountType::Savings, '100');
         $cash = makeAccount('Efectivo', AccountType::Cash);
         $transfer = $this->movements->recordTransfer($bank, $cash, money('10'), '2026-11-10');
 

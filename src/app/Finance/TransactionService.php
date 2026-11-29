@@ -5,6 +5,7 @@ namespace App\Finance;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
+use Closure;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,10 +16,17 @@ use Illuminate\Support\Str;
  * Common rules: amount > 0, date not in the future (America/Guayaquil),
  * account not archived, category not archived and of the kind matching
  * the movement type, nature only on expenses, transfers without category.
+ *
+ * Balance rule: an operation may not leave an account that does not allow a
+ * negative balance (see AccountType::allowsNegativeBalance; credit cards do
+ * not apply) below zero, compared against today's balance (all movements).
+ * An operation that does not worsen an already negative account is allowed.
  */
 class TransactionService
 {
     public const NOTE_MAX_LENGTH = 500;
+
+    public function __construct(private BalanceService $balances) {}
 
     public function recordIncome(
         Account $account,
@@ -56,7 +64,7 @@ class TransactionService
     ): Transfer {
         [$date, $note] = $this->validateTransfer($from, $to, $amount, $occurredOn, $note);
 
-        return DB::transaction(function () use ($from, $to, $amount, $date, $note) {
+        return $this->guardBalances([$from, $to], function () use ($from, $to, $amount, $date, $note) {
             $transferId = (string) Str::uuid();
 
             $out = Transaction::create([
@@ -101,16 +109,21 @@ class TransactionService
 
         [$date, $note] = $this->validateSingle($transaction->type, $account, $category, $amount, $occurredOn, $nature, $note);
 
-        $transaction->update([
-            'account_id' => $account->id,
-            'category_id' => $category?->id,
-            'amount_cents' => $amount->cents,
-            'occurred_on' => $date,
-            'nature' => $nature,
-            'note' => $note,
-        ]);
+        return $this->guardBalances([$transaction->account, $account], function () use ($transaction, $account, $category, $amount, $date, $nature, $note) {
+            $transaction->update([
+                'account_id' => $account->id,
+                'category_id' => $category?->id,
+                'amount_cents' => $amount->cents,
+                'occurred_on' => $date,
+                'nature' => $nature,
+                'note' => $note,
+            ]);
 
-        return $transaction;
+            // The cached relation may point to the previous account.
+            $transaction->unsetRelation('account');
+
+            return $transaction;
+        });
     }
 
     /**
@@ -132,7 +145,9 @@ class TransactionService
 
         [$date, $note] = $this->validateTransfer($from, $to, $amount, $occurredOn, $note);
 
-        return DB::transaction(function () use ($transaction, $from, $to, $amount, $date, $note) {
+        $current = Account::whereIn('id', Transaction::where('transfer_id', $transaction->transfer_id)->select('account_id'))->get()->all();
+
+        return $this->guardBalances([...$current, $from, $to], function () use ($transaction, $from, $to, $amount, $date, $note) {
             [$out, $in] = $this->transferRows($transaction->transfer_id);
 
             $out->update([
@@ -163,18 +178,20 @@ class TransactionService
         $this->ensureNotDeleted($transaction);
 
         if (! $transaction->isTransfer()) {
-            $transaction->delete();
+            $this->guardBalances([$transaction->account], fn () => $transaction->delete(), deleting: true);
 
             return;
         }
 
-        DB::transaction(function () use ($transaction) {
+        $accounts = Account::whereIn('id', Transaction::where('transfer_id', $transaction->transfer_id)->select('account_id'))->get()->all();
+
+        $this->guardBalances($accounts, function () use ($transaction) {
             foreach ($this->transferRows($transaction->transfer_id) as $row) {
                 $row->delete();
             }
 
             $transaction->refresh();
-        });
+        }, deleting: true);
     }
 
     private function recordSingle(
@@ -188,7 +205,7 @@ class TransactionService
     ): Transaction {
         [$date, $note] = $this->validateSingle($type, $account, $category, $amount, $occurredOn, $nature, $note);
 
-        return Transaction::create([
+        return $this->guardBalances([$account], fn () => Transaction::create([
             'account_id' => $account->id,
             'category_id' => $category?->id,
             'type' => $type,
@@ -196,7 +213,45 @@ class TransactionService
             'occurred_on' => $date,
             'nature' => $nature,
             'note' => $note,
-        ]);
+        ]));
+    }
+
+    /**
+     * Run a mutation in a database transaction and reject it (rolling back)
+     * when it leaves a guarded account below zero and worse than before.
+     * Balances are today's (all non-deleted movements).
+     *
+     * @template T
+     *
+     * @param  array<int, Account|null>  $accounts  accounts the mutation may affect
+     * @param  Closure(): T  $mutation
+     * @return T
+     */
+    private function guardBalances(array $accounts, Closure $mutation, bool $deleting = false): mixed
+    {
+        return DB::transaction(function () use ($accounts, $mutation, $deleting) {
+            $guarded = [];
+
+            foreach ($accounts as $account) {
+                if ($account !== null && ! $account->isCreditCard() && ! $account->type->allowsNegativeBalance()) {
+                    $guarded[$account->id] = $account;
+                }
+            }
+
+            $before = $this->balances->balancesCents($guarded);
+            $result = $mutation();
+            $after = $this->balances->balancesCents($guarded);
+
+            foreach ($guarded as $id => $account) {
+                if ($after[$id] < 0 && $after[$id] < $before[$id]) {
+                    throw new FinanceException($deleting
+                        ? "No se puede dar de baja: dejaría «{$account->name}» con saldo negativo."
+                        : "Saldo insuficiente en «{$account->name}»: saldo actual ".Money::fromCents($before[$id])->format().'. ¿Falta registrar un ingreso?');
+                }
+            }
+
+            return $result;
+        });
     }
 
     /**

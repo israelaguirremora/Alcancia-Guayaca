@@ -28,6 +28,15 @@ enum AccountType: string
         return $this === self::CreditCard;
     }
 
+    /**
+     * Whether an operation may leave the account below zero (overdraft).
+     * Only checking accounts. Credit cards do not apply: their balance is debt.
+     */
+    public function allowsNegativeBalance(): bool
+    {
+        return $this === self::Checking;
+    }
+
     public function countsAsAvailableByDefault(): bool
     {
         return ! in_array($this, [self::CreditCard, self::Investment], true);

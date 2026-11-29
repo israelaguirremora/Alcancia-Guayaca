@@ -44,7 +44,7 @@ it('aggregates expenses of the last three months stacked by nature', function ()
 });
 
 it('adds the "Sin clasificar" series only when there are expenses without nature', function () {
-    $bank = makeAccount('Banco');
+    $bank = makeAccount('Banco', AccountType::Savings, '100');
 
     $this->movements->recordExpense($bank, null, money('3'), '2026-11-10', Nature::Want);
 
@@ -147,7 +147,7 @@ it('alerts on available non-card accounts with a negative balance only', functio
     makeAccount('Inversión', AccountType::Investment, '-1'); // not available
     $archived = makeAccount('Archivada', AccountType::Cash, '-3');
     app(AccountService::class)->archive($archived);
-    $notAvailable = app(AccountService::class)->create('Apartada', AccountType::Savings, money('0'), false);
+    $notAvailable = app(AccountService::class)->create('Apartada', AccountType::Checking, money('0'), false);
     $this->movements->recordExpense($notAvailable, null, money('8'), '2026-11-01', Nature::Want);
 
     $this->get(route('dashboard'))
