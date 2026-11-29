@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Development helper: wraps podman compose for compose.dev.yaml.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+export HOST_UID="$(id -u)"
+export HOST_GID="$(id -g)"
+
+compose() {
+    podman compose -f compose.dev.yaml "$@"
+}
+
+usage() {
+    echo "Usage: ./dev {up|down|logs|shell|artisan|composer|npm|psql} [args...]" >&2
+    exit 1
+}
+
+[ $# -ge 1 ] || usage
+cmd="$1"
+shift
+
+case "$cmd" in
+    up)       compose up -d --build "$@" ;;
+    down)     compose down "$@" ;;
+    logs)     compose logs -f "$@" ;;
+    shell)    compose exec app bash "$@" ;;
+    artisan)  compose exec app php artisan "$@" ;;
+    composer) compose run --rm --no-deps app composer "$@" ;;
+    npm)      compose run --rm --no-deps node npm "$@" ;;
+    psql)     compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' ;;
+    *)        usage ;;
+esac
