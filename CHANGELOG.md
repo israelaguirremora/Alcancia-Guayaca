@@ -24,6 +24,6 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-28: `DatabaseSeeder` ya no crea el usuario de prueba del kit; solo carga el catálogo de categorías.
 
 ### Corregido
+- 2026-11-28: `podman exec` fallaba en los contenedores creados por `podman compose` (`crun: write to /proc/self/oom_score_adj: Permission denied`) porque un proceso sin privilegios no puede bajar su `oom_score_adj` y los contenedores se creaban con un valor menor que el de la sesión. Se resolvió fijando `oom_score_adj` en los servicios de compose (`OOM_SCORE_ADJ`, exportado por `./dev`); `./dev shell`, `./dev artisan` y `./dev psql` dejaron de usar contenedores efímeros (`run --rm`) y volvieron a `podman exec`.
 ### Problemas conocidos
-- 2026-11-28: En este equipo, `podman exec` falla en los contenedores creados por `podman compose` (`crun: write to /proc/self/oom_score_adj: Permission denied`). Por eso `./dev shell`, `./dev artisan` y `./dev psql` usan contenedores efímeros (`run --rm`) en lugar de `exec`.
 - 2026-11-28: Las pantallas del kit (inicio de sesión, ajustes) siguen en inglés hasta un prompt de traducción posterior.
