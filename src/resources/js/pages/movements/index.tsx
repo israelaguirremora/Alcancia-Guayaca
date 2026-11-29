@@ -465,4 +465,4 @@ export default function MovementsIndex({
     );
 }
 
-MovementsIndex.layout = { title: 'Movimientos' };
+MovementsIndex.layout = { title: 'Movimientos', showNewMovement: true };

@@ -76,6 +76,7 @@ export default function AppSidebarNavLayout({
     children,
     title,
     breadcrumbs = [],
+    showNewMovement = false,
 }: AppLayoutProps) {
     const sidebarOpen = usePage().props.sidebarOpen;
     const pageTitle = title ?? breadcrumbs.at(-1)?.title ?? '';
@@ -91,7 +92,7 @@ export default function AppSidebarNavLayout({
                             {pageTitle}
                         </h1>
                         <div className="ml-auto flex items-center gap-2">
-                            <NewMovementButton />
+                            {showNewMovement && <NewMovementButton />}
                         </div>
                     </header>
                     <div className="w-full max-w-(--content-max-width) px-4 py-6 md:px-6">

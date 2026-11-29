@@ -348,4 +348,5 @@ export default function AccountsIndex({
 
 AccountsIndex.layout = {
     title: 'Cuentas y tarjetas',
+    showNewMovement: true,
 };

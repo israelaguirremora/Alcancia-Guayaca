@@ -4,10 +4,15 @@ import type { AppLayoutProps } from '@/types';
 export default function AppLayout({
     breadcrumbs = [],
     title,
+    showNewMovement = false,
     children,
 }: AppLayoutProps) {
     return (
-        <AppLayoutTemplate breadcrumbs={breadcrumbs} title={title}>
+        <AppLayoutTemplate
+            breadcrumbs={breadcrumbs}
+            title={title}
+            showNewMovement={showNewMovement}
+        >
             {children}
         </AppLayoutTemplate>
     );

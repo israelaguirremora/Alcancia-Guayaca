@@ -250,4 +250,5 @@ export default function Dashboard({
 
 Dashboard.layout = {
     title: 'General',
+    showNewMovement: true,
 };

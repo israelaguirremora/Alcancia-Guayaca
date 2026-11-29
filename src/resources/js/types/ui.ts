@@ -6,6 +6,8 @@ export type AppLayoutProps = {
     breadcrumbs?: BreadcrumbItem[];
     /** Page title shown in the header; defaults to the last breadcrumb. */
     title?: string;
+    /** Show the "Nuevo movimiento" header button (set per page in `.layout`). */
+    showNewMovement?: boolean;
 };
 
 export type AppVariant = 'header' | 'sidebar';
