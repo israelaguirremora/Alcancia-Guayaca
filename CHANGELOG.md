@@ -29,6 +29,12 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: Dependencia `recharts` 3.11.3 (solo para gráficos).
 - 2026-11-29: Entrada "Movimientos" en la barra lateral (tras General).
 - 2026-11-29: Pruebas de movimientos (listado, filtros, alta de cada tipo, rechazos, edición, baja) y del panel General (agregación, naturalezas, exclusiones, pagos próximos, alertas, ahorro).
+- 2026-11-29: Regla de saldo suficiente: Efectivo, Ahorros, Inversión y Otro no pueden quedar en negativo por un gasto, una transferencia, una edición o una baja (se compara con el saldo de hoy). Corriente admite sobregiro; las tarjetas no tienen límite. Una operación que no empeora una cuenta ya negativa se permite.
+- 2026-11-29: Nombre de cuenta único: el par (nombre, tipo) no se repite entre cuentas activas, sin distinguir mayúsculas ni espacios de los extremos (al crear, renombrar y desarchivar).
+- 2026-11-29: Borrado de categorías (`DELETE /categorias/{id}` y resumen de solo lectura en `/categorias/{id}/borrado`): un padre se borra con sus subcategorías. Con movimientos activos hay tres salidas: archivar, reasignar a otra categoría del mismo tipo o dejar los movimientos sin categoría. Botón "Borrar" y diálogo en la página de Categorías.
+- 2026-11-29: Leyenda única para todo campo de dinero: «1234,56 y 1234.56 equivalen a 1234 dólares con 56 centavos. Sin separador de miles.».
+- 2026-11-29: `DemoDataSeeder` (solo entorno `local`, aditivo e idempotente, nombres «Demo …»): cinco cuentas (ahorros, corriente, efectivo, inversión y una tarjeta con corte 4, límite 19 y aviso 5), ocho categorías y tres meses de movimientos. Se ejecuta con `./dev artisan db:seed --class=DemoDataSeeder`. Para volver a una base vacía, el usuario puede borrar a mano los datos «Demo …» desde la interfaz o recrear la base: `./dev down -v` seguido de `./dev up`, `./dev artisan migrate` y `./dev artisan db:seed`. **Atención: `./dev down -v` borra TODA la base de desarrollo**, incluidos los datos creados a mano, no solo los de demostración.
+- 2026-11-29: Pruebas de la regla de saldos, del nombre único de cuentas, del borrado de categorías, de pagos sin deuda y del seeder de demostración.
 
 ### Eliminado
 - 2026-11-29: Componentes antiguos de navegación del kit sin uso: `app-shell`, `app-content`, `app-sidebar`, `app-sidebar-header`, `app-header`, `nav-main`, `nav-footer`, `nav-user`, `user-menu-content`, `user-info`, `breadcrumbs` y `app-logo`.
@@ -49,6 +55,11 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: `/dashboard` lo atiende `DashboardController` (antes era una página estática).
 - 2026-11-29: El botón de contraer o expandir el menú ya no lleva `aria-expanded` (la etiqueta cambia entre "Contraer menú" y "Expandir menú"); conserva `aria-controls` porque el `Sidebar` del kit reenvía el `id`.
 - 2026-11-29: Formato aplicado (sin cambios de lógica) a `finance/account-dialogs.tsx`, `finance/category-dialogs.tsx`, `finance/form-fields.tsx`, `pages/accounts/index.tsx` y `pages/categories/index.tsx`.
+- 2026-11-29: Decisión revertida: los saldos negativos ya no se permiten salvo en cuentas Corriente (antes cualquier cuenta podía quedar en negativo). Pruebas del 2C ajustadas para abrir con saldo suficiente las cuentas desde las que se gasta: en `MovementsTest` (listado del mes, filtro por cuenta, transferencia como una fila, baja de transferencia) y en `DashboardDataTest` («Sin clasificar» y la cuenta «Apartada», que pasó a Corriente).
+- 2026-11-29: Decisión revertida: las categorías ya se pueden borrar de verdad (antes solo se archivaban). Si se vuelve a ejecutar `DefaultCatalogSeeder`, recrea las categorías precargadas que se hayan borrado.
+- 2026-11-29: Los colores de las series de gastos son planos (sin patrones de relleno) en barras y leyenda; "Imprevisto" pasó de auburn a café (`data-brown`) para evitar un tono rojizo.
+- 2026-11-29: Pagos próximos: una tarjeta con deuda cero o negativa muestra «Sin pago pendiente» (y el saldo a favor, si existe) y se lista después de las que tienen deuda.
+- 2026-11-29: El botón "Nuevo movimiento" solo aparece en General, Movimientos y Cuentas y tarjetas (no en Categorías ni en Ajustes).
 - 2026-11-29: El control para contraer o expandir el menú pasó del pie a la cabecera de la barra lateral: con la barra expandida, botón de solo icono a la derecha de "Alcancía Guayaca"; con la barra contraída, siempre visible justo debajo del icono de la alcancía. Tiene nombre accesible ("Contraer menú" / "Expandir menú") y un tooltip con el atajo (`Ctrl+B` / `⌘B`). En el cajón móvil no aparece.
 
 ### Corregido
@@ -68,3 +79,5 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: No hay alerta de pagos vencidos: el calendario de tarjetas solo calcula la próxima fecha límite.
 - 2026-11-29: Editar un movimiento cuya cuenta está archivada muestra la cuenta, pero el servicio rechaza guardarlo mientras siga archivada.
 - 2026-11-29: El botón de cerrar (X) de los diálogos y hojas del kit mide menos de 44 px; el modal de movimientos ofrece además "Cancelar" de 44 px.
+- 2026-11-29: Entre series vecinas del gráfico de gastos el contraste por luminosidad es de 1.48 a 1.52:1. La paleta de Primer no permite 2:1 con tonos que cumplan 3:1 contra la superficie; las series se distinguen por el tono, el borde de la superficie, el tooltip y la tabla.
+- 2026-11-29: Una cuenta que no es tarjeta todavía puede crearse con saldo inicial negativo (la regla de saldos solo rige para operaciones).
