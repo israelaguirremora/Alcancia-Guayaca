@@ -13,10 +13,14 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 - Los archivos .env nunca se versionan.
 - TypeScript sin endurecer la configuración por defecto al inicio.
 - Tarjeta de crédito: es una cuenta cuyo saldo es la deuda. Una compra con tarjeta es un gasto en la fecha de la compra (con categoría y naturaleza) y aumenta la deuda; no mueve cuentas bancarias. El pago de la tarjeta es una transferencia que reduce la deuda y NO es un gasto. No hay transferencias desde tarjetas. Se permite pagar de más (deuda negativa = saldo a favor).
+- **Saldos:** las cuentas que no son tarjeta ni Corriente (Efectivo, Ahorros, Inversión, Otro) no pueden quedar con saldo negativo por una operación; se comprueba contra el saldo de hoy en crear, editar y dar de baja. Corriente admite sobregiro. Una operación que no empeora una cuenta ya negativa se permite.
+- **Cuentas:** el par (nombre, tipo) es único entre cuentas activas.
+- **Categorías:** se pueden borrar de verdad; borrar un padre borra sus hijas; con movimientos activos hay tres salidas (archivar, reasignar, dejar sin categoría).
+- **Datos de prueba:** `DemoDataSeeder` es solo de desarrollo, aditivo y con nombres inventados «Demo …».
 - **Ingresos a tarjeta:** una tarjeta no es una cuenta: un ingreso suma a una cuenta, nunca a una tarjeta (aunque la tarjeta se pague desde esa cuenta). El bloqueo vive solo en el FormRequest; `TransactionService` lo acepta (hay un test que lo usa para un reembolso).
 - Los saldos se calculan siempre (saldo inicial + movimientos) y nunca se guardan. Convención de signo: ingresos y transferencias entrantes suman; gastos y transferencias salientes restan. El saldo inicial de una tarjeta es su deuda inicial y se guarda en negativo.
 - Una transferencia son dos filas enlazadas por transfer_id; se editan y se dan de baja juntas.
-- Bajas: los movimientos usan borrado lógico; las cuentas y categorías usan archived_at. No hay borrado físico en el dominio.
+- Bajas: los movimientos usan borrado lógico; las cuentas usan archived_at. Las categorías se archivan o se borran de verdad (ver **Categorías**); fuera de eso no hay borrado físico en el dominio.
 - Las fechas son columnas date sin hora, en la zona America/Guayaquil. No se registran movimientos con fecha futura.
 - Montos: clase Money sobre enteros (centavos), sin float. Entrada: punto o coma como separador decimal, hasta 2 decimales, sin separador de miles. Presentación: siempre 2 decimales con el formato 1,234.56 (locale en-US fijo) mediante una única función de formato.
 - Moneda única: USD.
@@ -34,8 +38,9 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 ## Arquitectura del frontend
 - **Navegación:** la única navegación es la barra lateral actual. Los componentes antiguos del kit (`app-shell`, `app-sidebar`, `nav-*`, etc.) se eliminaron en el 2B.2a: no recrearlos ni reutilizar sus nombres. El control de contraer/expandir vive en la cabecera de la barra (a la derecha del logo si está expandida; bajo el icono si está contraída), nunca en el pie.
 - **Movimientos:** el registro rápido es un modal global (botón en la cabecera). Tipos: gasto, ingreso, transferencia; el tipo no se edita. Ingresos y salidas de transferencia no admiten tarjetas; el pago de tarjeta es una transferencia hacia ella. La naturaleza es obligatoria en el formulario de gastos. La fecha de hoy la entrega el servidor (`FinanceClock`).
-- **Gráficos:** `recharts` solo para gráficos. El frontend recibe cifras numéricas únicamente para la geometría; todo texto de dinero viene formateado del servidor. Colores de series en tokens `--role-chart-*` (sin rojo ni verde), con patrón de relleno y tabla de datos equivalente. Animaciones desactivadas con `prefers-reduced-motion`.
+- **Gráficos:** `recharts` solo para gráficos. El frontend recibe cifras numéricas únicamente para la geometría; todo texto de dinero viene formateado del servidor. Colores de series en tokens `--role-chart-*` de la paleta de visualización de datos de Primer (sin rojo, verde, morado ni amarillo), planos en barras y leyenda, con borde del color de la superficie y tabla de datos equivalente. Animaciones desactivadas con `prefers-reduced-motion`.
 - **Selector de cuentas:** componente propio con buscador (patrón combobox); no usar `ui/select` para eso.
+- **Botón "Nuevo movimiento":** solo en General, Movimientos y Cuentas y tarjetas (cada página lo activa con `showNewMovement` en su `.layout`).
 
 ## Reglas de metodología
 1. Git: PROHIBIDO `git stash`, `git rebase` y `git push`. Solo se permite `git commit`, con commits separados por tema y staging selectivo (solo los archivos del tema). Tampoco se usan comandos destructivos: `reset --hard`, `clean -f`, `checkout --`, `restore` para descartar cambios, `commit --amend`, `branch -D` ni opciones de fuerza. No se modifican remotos ni ramas.
