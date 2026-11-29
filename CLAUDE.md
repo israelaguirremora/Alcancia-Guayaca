@@ -12,6 +12,17 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 - El repositorio es privado y no contiene datos reales (montos, bancos, cuentas) ni en seeders ni en git.
 - Los archivos .env nunca se versionan.
 - TypeScript sin endurecer la configuración por defecto al inicio.
+- Tarjeta de crédito: es una cuenta cuyo saldo es la deuda. Una compra con tarjeta es un gasto en la fecha de la compra (con categoría y naturaleza) y aumenta la deuda; no mueve cuentas bancarias. El pago de la tarjeta es una transferencia que reduce la deuda y NO es un gasto. No hay transferencias desde tarjetas. Se permite pagar de más (deuda negativa = saldo a favor).
+- Los saldos se calculan siempre (saldo inicial + movimientos) y nunca se guardan. Convención de signo: ingresos y transferencias entrantes suman; gastos y transferencias salientes restan. El saldo inicial de una tarjeta es su deuda inicial y se guarda en negativo.
+- Una transferencia son dos filas enlazadas por transfer_id; se editan y se dan de baja juntas.
+- Bajas: los movimientos usan borrado lógico; las cuentas y categorías usan archived_at. No hay borrado físico en el dominio.
+- Las fechas son columnas date sin hora, en la zona America/Guayaquil. No se registran movimientos con fecha futura.
+- Montos: clase Money sobre enteros (centavos), sin float. Entrada: punto o coma como separador decimal, hasta 2 decimales, sin separador de miles. Presentación: siempre 2 decimales con el formato 1,234.56 (locale en-US fijo) mediante una única función de formato.
+- Moneda única: USD.
+- Corte y límite de pago de cada tarjeta se guardan como historial (card_billing_rules) con vigencia desde el día 1 del mes siguiente. Un día 31 en un mes corto se ajusta al último día del mes.
+- Las categorías y tipos de cuenta precargados son genéricos, no personales; el seeder es idempotente.
+- App de un solo usuario: las tablas de dominio no llevan user_id.
+- La interfaz nueva está en español; las pantallas del kit siguen en inglés hasta un prompt de traducción posterior.
 
 ## Reglas de metodología
 1. Git: PROHIBIDO `git stash`, `git rebase` y `git push`. Solo se permite `git commit`, con commits separados por tema y staging selectivo (solo los archivos del tema). Tampoco se usan comandos destructivos: `reset --hard`, `clean -f`, `checkout --`, `restore` para descartar cambios, `commit --amend`, `branch -D` ni opciones de fuerza. No se modifican remotos ni ramas.
@@ -29,3 +40,4 @@ Código, comentarios y mensajes de commit en inglés. Interfaz de usuario, `CLAU
 Todo se opera con el script `./dev`. SELinux está en Enforcing: el código se monta con `:Z` solo en la carpeta del proyecto. Los contenedores de PHP y Node corren con el UID/GID del usuario (keep-id). PostgreSQL nunca publica puertos al host.
 
 - `./dev` exporta OOM_SCORE_ADJ para que `podman exec` funcione: el contenedor debe tener un oom_score_adj >= al de la sesión. No reintroducir `run --rm` para shell, artisan ni psql sin consultarlo.
+- Las pruebas usan SIEMPRE la base alcancia_guayaca_test. Nunca ejecutar pruebas, migrate:fresh, migrate:rollback ni db:wipe contra la base de desarrollo. La base de pruebas se crea una vez con: ./dev psql -d postgres -c "CREATE DATABASE alcancia_guayaca_test;"
