@@ -42,7 +42,11 @@ function RowActions({
                 variant="outline"
                 className="min-h-11"
                 onClick={() =>
-                    router.post(unarchive.url(category.id), {}, { preserveScroll: true })
+                    router.post(
+                        unarchive.url(category.id),
+                        {},
+                        { preserveScroll: true },
+                    )
                 }
             >
                 <ArchiveRestore aria-hidden="true" />
@@ -54,13 +58,23 @@ function RowActions({
 
     return (
         <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" className="min-h-11" onClick={onRename}>
+            <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={onRename}
+            >
                 <Pencil aria-hidden="true" />
                 Renombrar
                 <span className="sr-only"> {category.name}</span>
             </Button>
             {onArchive && (
-                <Button type="button" variant="outline" className="min-h-11" onClick={onArchive}>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={onArchive}
+                >
                     <Archive aria-hidden="true" />
                     Archivar
                     <span className="sr-only"> {category.name}</span>
@@ -88,7 +102,10 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
             .map((child) => ({ child, parent: root })),
     );
 
-    const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const onTabKeyDown = (
+        event: KeyboardEvent<HTMLButtonElement>,
+        index: number,
+    ) => {
         const keys: Record<string, number> = {
             ArrowRight: (index + 1) % kinds.length,
             ArrowLeft: (index - 1 + kinds.length) % kinds.length,
@@ -135,7 +152,9 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                     aria-controls={`panel-${option.value}`}
                                     tabIndex={selected ? 0 : -1}
                                     onClick={() => setKind(option.value)}
-                                    onKeyDown={(event) => onTabKeyDown(event, index)}
+                                    onKeyDown={(event) =>
+                                        onTabKeyDown(event, index)
+                                    }
                                     className={cn(
                                         'min-h-11 rounded-lg px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-colors',
                                         selected
@@ -149,7 +168,11 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                         })}
                     </div>
 
-                    <Button type="button" className="min-h-11" onClick={() => setCreating(true)}>
+                    <Button
+                        type="button"
+                        className="min-h-11"
+                        onClick={() => setCreating(true)}
+                    >
                         <Plus aria-hidden="true" />
                         Nueva categoría
                     </Button>
@@ -168,17 +191,30 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                     ) : (
                         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                             {activeRoots.map((root) => {
-                                const activeChildren = root.children.filter((child) => !child.archived);
+                                const activeChildren = root.children.filter(
+                                    (child) => !child.archived,
+                                );
 
                                 return (
-                                    <li key={root.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+                                    <li
+                                        key={root.id}
+                                        className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+                                    >
                                         <div className="flex flex-col gap-3">
-                                            <h3 className="font-semibold">{root.name}</h3>
+                                            <h3 className="font-semibold">
+                                                {root.name}
+                                            </h3>
                                             <RowActions
                                                 category={root}
-                                                onRename={() => setRenaming(root)}
+                                                onRename={() =>
+                                                    setRenaming(root)
+                                                }
                                                 onArchive={() =>
-                                                    setArchiving({ category: root, activeChildren: activeChildren.length })
+                                                    setArchiving({
+                                                        category: root,
+                                                        activeChildren:
+                                                            activeChildren.length,
+                                                    })
                                                 }
                                             />
                                         </div>
@@ -192,12 +228,22 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                                         key={child.id}
                                                         className="flex flex-col gap-2"
                                                     >
-                                                        <span>{child.name}</span>
+                                                        <span>
+                                                            {child.name}
+                                                        </span>
                                                         <RowActions
                                                             category={child}
-                                                            onRename={() => setRenaming(child)}
+                                                            onRename={() =>
+                                                                setRenaming(
+                                                                    child,
+                                                                )
+                                                            }
                                                             onArchive={() =>
-                                                                setArchiving({ category: child, activeChildren: 0 })
+                                                                setArchiving({
+                                                                    category:
+                                                                        child,
+                                                                    activeChildren: 0,
+                                                                })
                                                             }
                                                         />
                                                     </li>
@@ -213,10 +259,12 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                     <details className="rounded-xl border border-border bg-card">
                         <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-4 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <Archive className="size-5" aria-hidden="true" />
-                            Archivadas ({archivedRoots.length + archivedChildren.length})
+                            Archivadas (
+                            {archivedRoots.length + archivedChildren.length})
                         </summary>
                         <div className="grid gap-4 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">
-                            {archivedRoots.length + archivedChildren.length === 0 && (
+                            {archivedRoots.length + archivedChildren.length ===
+                                0 && (
                                 <p className="col-span-full text-sm text-muted-foreground">
                                     No hay categorías archivadas de este tipo.
                                 </p>
@@ -224,8 +272,13 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                             {archivedRoots.map((root) => (
                                 <div key={root.id} className="space-y-2">
                                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                        <span className="font-medium">{root.name}</span>
-                                        <RowActions category={root} onRename={() => setRenaming(root)} />
+                                        <span className="font-medium">
+                                            {root.name}
+                                        </span>
+                                        <RowActions
+                                            category={root}
+                                            onRename={() => setRenaming(root)}
+                                        />
                                     </div>
                                     {root.children.map((child) => (
                                         <div
@@ -234,7 +287,12 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                         >
                                             <span>{child.name}</span>
                                             {child.archived ? (
-                                                <RowActions category={child} onRename={() => setRenaming(child)} />
+                                                <RowActions
+                                                    category={child}
+                                                    onRename={() =>
+                                                        setRenaming(child)
+                                                    }
+                                                />
                                             ) : null}
                                         </div>
                                     ))}
@@ -246,10 +304,15 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                     className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
                                 >
                                     <span>
-                                        <span className="text-muted-foreground">{parent.name} › </span>
+                                        <span className="text-muted-foreground">
+                                            {parent.name} ›{' '}
+                                        </span>
                                         {child.name}
                                     </span>
-                                    <RowActions category={child} onRename={() => setRenaming(child)} />
+                                    <RowActions
+                                        category={child}
+                                        onRename={() => setRenaming(child)}
+                                    />
                                 </div>
                             ))}
                         </div>
@@ -263,7 +326,10 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                 onOpenChange={setCreating}
                 kind={kind}
                 kindLabel={current.singular}
-                parentOptions={activeRoots.map((root) => ({ id: root.id, name: root.name }))}
+                parentOptions={activeRoots.map((root) => ({
+                    id: root.id,
+                    name: root.name,
+                }))}
             />
 
             {renaming && (

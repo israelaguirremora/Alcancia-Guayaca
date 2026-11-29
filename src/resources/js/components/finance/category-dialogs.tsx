@@ -73,14 +73,20 @@ export function CreateCategoryDialog({
                 <form onSubmit={submit} className="grid gap-4" noValidate>
                     <FormError message={errors.form} />
 
-                    <Field id="category-name" label="Nombre" error={errors.name}>
+                    <Field
+                        id="category-name"
+                        label="Nombre"
+                        error={errors.name}
+                    >
                         <Input
                             id="category-name"
                             className="h-10"
                             autoComplete="off"
                             maxLength={100}
                             value={form.data.name}
-                            onChange={(event) => form.setData('name', event.target.value)}
+                            onChange={(event) =>
+                                form.setData('name', event.target.value)
+                            }
                             {...describedBy('category-name', errors.name)}
                         />
                     </Field>
@@ -94,10 +100,18 @@ export function CreateCategoryDialog({
                         <NativeSelect
                             id="category-parent"
                             value={form.data.parent_id}
-                            onChange={(event) => form.setData('parent_id', event.target.value)}
-                            {...describedBy('category-parent', errors.parent_id, true)}
+                            onChange={(event) =>
+                                form.setData('parent_id', event.target.value)
+                            }
+                            {...describedBy(
+                                'category-parent',
+                                errors.parent_id,
+                                true,
+                            )}
                         >
-                            <option value="">Ninguna (categoría principal)</option>
+                            <option value="">
+                                Ninguna (categoría principal)
+                            </option>
                             {parentOptions.map((option) => (
                                 <option key={option.id} value={option.id}>
                                     {option.name}
@@ -107,7 +121,11 @@ export function CreateCategoryDialog({
                     </Field>
 
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => close(false)}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => close(false)}
+                        >
                             Cancelar
                         </Button>
                         <Button type="submit" disabled={form.processing}>
@@ -149,20 +167,30 @@ export function RenameCategoryDialog({
                 <form onSubmit={submit} className="grid gap-4" noValidate>
                     <FormError message={errors.form} />
 
-                    <Field id="category-rename" label="Nombre" error={errors.name}>
+                    <Field
+                        id="category-rename"
+                        label="Nombre"
+                        error={errors.name}
+                    >
                         <Input
                             id="category-rename"
                             className="h-10"
                             autoComplete="off"
                             maxLength={100}
                             value={form.data.name}
-                            onChange={(event) => form.setData('name', event.target.value)}
+                            onChange={(event) =>
+                                form.setData('name', event.target.value)
+                            }
                             {...describedBy('category-rename', errors.name)}
                         />
                     </Field>
 
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => onOpenChange(false)}
+                        >
                             Cancelar
                         </Button>
                         <Button type="submit" disabled={form.processing}>
@@ -209,12 +237,19 @@ export function ArchiveCategoryDialog({
                     <div className="rounded-lg border border-warning-line bg-warning-subtle px-3 py-2 text-sm text-warning-fg">
                         <strong>Atención:</strong> también se archivarán sus{' '}
                         {activeChildren}{' '}
-                        {activeChildren === 1 ? 'subcategoría' : 'subcategorías'}.
+                        {activeChildren === 1
+                            ? 'subcategoría'
+                            : 'subcategorías'}
+                        .
                     </div>
                 )}
 
                 <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => onOpenChange(false)}
+                    >
                         Cancelar
                     </Button>
                     <Button

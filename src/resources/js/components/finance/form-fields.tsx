@@ -75,7 +75,10 @@ export function describedBy(id: string, error?: string, hint?: boolean) {
 }
 
 /** Native select styled like the kit's inputs. */
-export function NativeSelect({ className, ...props }: ComponentProps<'select'>) {
+export function NativeSelect({
+    className,
+    ...props
+}: ComponentProps<'select'>) {
     return (
         <select
             className={cn(

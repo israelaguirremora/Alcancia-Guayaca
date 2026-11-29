@@ -51,13 +51,20 @@ function SummaryCard({
             aria-label={title}
             className="flex items-start gap-4 rounded-xl border border-border bg-card p-5"
         >
-            <Icon className={`mt-0.5 size-6 shrink-0 ${toneClass}`} aria-hidden="true" />
+            <Icon
+                className={`mt-0.5 size-6 shrink-0 ${toneClass}`}
+                aria-hidden="true"
+            />
             <div>
                 <h2 className="text-sm font-semibold">{title}</h2>
-                <p className={`mt-1 text-2xl font-semibold tabular-nums ${toneClass}`}>
+                <p
+                    className={`mt-1 text-2xl font-semibold tabular-nums ${toneClass}`}
+                >
                     {amount}
                 </p>
-                <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                    {description}
+                </p>
             </div>
         </section>
     );
@@ -143,7 +150,11 @@ function AccountItem({
                         variant="outline"
                         className="min-h-11"
                         onClick={() =>
-                            router.post(unarchive.url(account.id), {}, { preserveScroll: true })
+                            router.post(
+                                unarchive.url(account.id),
+                                {},
+                                { preserveScroll: true },
+                            )
                         }
                     >
                         <ArchiveRestore aria-hidden="true" />
@@ -256,8 +267,14 @@ export default function AccountsIndex({
                     />
                 </div>
 
-                <section aria-labelledby="accounts-heading" className="space-y-3">
-                    <h2 id="accounts-heading" className="flex items-center gap-2 text-base font-semibold">
+                <section
+                    aria-labelledby="accounts-heading"
+                    className="space-y-3"
+                >
+                    <h2
+                        id="accounts-heading"
+                        className="flex items-center gap-2 text-base font-semibold"
+                    >
                         <Landmark className="size-5" aria-hidden="true" />
                         Cuentas
                     </h2>
@@ -270,7 +287,10 @@ export default function AccountsIndex({
                 </section>
 
                 <section aria-labelledby="cards-heading" className="space-y-3">
-                    <h2 id="cards-heading" className="flex items-center gap-2 text-base font-semibold">
+                    <h2
+                        id="cards-heading"
+                        className="flex items-center gap-2 text-base font-semibold"
+                    >
                         <CreditCard className="size-5" aria-hidden="true" />
                         Tarjetas de crédito
                     </h2>

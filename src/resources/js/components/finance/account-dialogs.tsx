@@ -43,10 +43,25 @@ function BillingInputs({
     errors: Record<string, string | undefined>;
     setData: (key: keyof BillingFields, value: string) => void;
 }) {
-    const fields: { key: keyof BillingFields; label: string; min: number; max: number }[] = [
+    const fields: {
+        key: keyof BillingFields;
+        label: string;
+        min: number;
+        max: number;
+    }[] = [
         { key: 'cutoff_day', label: 'Día de corte', min: 1, max: 31 },
-        { key: 'payment_due_day', label: 'Día límite de pago', min: 1, max: 31 },
-        { key: 'alert_days_before', label: 'Avisar N días antes', min: 0, max: 30 },
+        {
+            key: 'payment_due_day',
+            label: 'Día límite de pago',
+            min: 1,
+            max: 31,
+        },
+        {
+            key: 'alert_days_before',
+            label: 'Avisar N días antes',
+            min: 0,
+            max: 30,
+        },
     ];
 
     return (
@@ -66,8 +81,13 @@ function BillingInputs({
                         max={field.max}
                         className="h-10"
                         value={data[field.key]}
-                        onChange={(event) => setData(field.key, event.target.value)}
-                        {...describedBy(`account-${field.key}`, errors[field.key])}
+                        onChange={(event) =>
+                            setData(field.key, event.target.value)
+                        }
+                        {...describedBy(
+                            `account-${field.key}`,
+                            errors[field.key],
+                        )}
                     />
                 </Field>
             ))}
@@ -159,7 +179,9 @@ export function CreateAccountDialog({
                             autoComplete="off"
                             maxLength={100}
                             value={form.data.name}
-                            onChange={(event) => form.setData('name', event.target.value)}
+                            onChange={(event) =>
+                                form.setData('name', event.target.value)
+                            }
                             {...describedBy('account-name', errors.name)}
                         />
                     </Field>
@@ -197,8 +219,17 @@ export function CreateAccountDialog({
                             className="h-10"
                             placeholder="0.00"
                             value={form.data.opening_balance}
-                            onChange={(event) => form.setData('opening_balance', event.target.value)}
-                            {...describedBy('account-opening', errors.opening_balance, true)}
+                            onChange={(event) =>
+                                form.setData(
+                                    'opening_balance',
+                                    event.target.value,
+                                )
+                            }
+                            {...describedBy(
+                                'account-opening',
+                                errors.opening_balance,
+                                true,
+                            )}
                         />
                     </Field>
 
@@ -207,9 +238,15 @@ export function CreateAccountDialog({
                         label="Cuenta para el dinero disponible"
                         checked={isCard ? false : form.data.counts_as_available}
                         disabled={isCard}
-                        onChange={(checked) => form.setData('counts_as_available', checked)}
+                        onChange={(checked) =>
+                            form.setData('counts_as_available', checked)
+                        }
                         error={errors.counts_as_available}
-                        hint={isCard ? 'Una tarjeta de crédito nunca cuenta como dinero disponible.' : undefined}
+                        hint={
+                            isCard
+                                ? 'Una tarjeta de crédito nunca cuenta como dinero disponible.'
+                                : undefined
+                        }
                     />
 
                     {isCard && (
@@ -220,7 +257,9 @@ export function CreateAccountDialog({
                             <BillingInputs
                                 data={form.data}
                                 errors={errors}
-                                setData={(key, value) => form.setData(key, value)}
+                                setData={(key, value) =>
+                                    form.setData(key, value)
+                                }
                             />
                             <p className="text-sm text-muted-foreground">
                                 Los cambios futuros regirán desde el mes
@@ -230,7 +269,11 @@ export function CreateAccountDialog({
                     )}
 
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => close(false)}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => close(false)}
+                        >
                             Cancelar
                         </Button>
                         <Button type="submit" disabled={form.processing}>
@@ -276,7 +319,10 @@ export function EditAccountDialog({
                       payment_due_day: data.payment_due_day,
                       alert_days_before: data.alert_days_before,
                   }
-                : { name: data.name, counts_as_available: data.counts_as_available },
+                : {
+                      name: data.name,
+                      counts_as_available: data.counts_as_available,
+                  },
         );
         form.put(update.url(account.id), {
             preserveScroll: true,
@@ -298,14 +344,20 @@ export function EditAccountDialog({
                 <form onSubmit={submit} className="grid gap-4" noValidate>
                     <FormError message={errors.form} />
 
-                    <Field id="account-edit-name" label="Nombre" error={errors.name}>
+                    <Field
+                        id="account-edit-name"
+                        label="Nombre"
+                        error={errors.name}
+                    >
                         <Input
                             id="account-edit-name"
                             className="h-10"
                             autoComplete="off"
                             maxLength={100}
                             value={form.data.name}
-                            onChange={(event) => form.setData('name', event.target.value)}
+                            onChange={(event) =>
+                                form.setData('name', event.target.value)
+                            }
                             {...describedBy('account-edit-name', errors.name)}
                         />
                     </Field>
@@ -318,7 +370,9 @@ export function EditAccountDialog({
                             <BillingInputs
                                 data={form.data}
                                 errors={errors}
-                                setData={(key, value) => form.setData(key, value)}
+                                setData={(key, value) =>
+                                    form.setData(key, value)
+                                }
                             />
                             <p
                                 className="text-sm text-muted-foreground"
@@ -334,13 +388,19 @@ export function EditAccountDialog({
                             id="account-edit-available"
                             label="Cuenta para el dinero disponible"
                             checked={form.data.counts_as_available}
-                            onChange={(checked) => form.setData('counts_as_available', checked)}
+                            onChange={(checked) =>
+                                form.setData('counts_as_available', checked)
+                            }
                             error={errors.counts_as_available}
                         />
                     )}
 
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => onOpenChange(false)}
+                        >
                             Cancelar
                         </Button>
                         <Button type="submit" disabled={form.processing}>
@@ -388,13 +448,17 @@ export function ArchiveAccountDialog({
 
                 {nonZero && (
                     <div className="rounded-lg border border-warning-line bg-warning-subtle px-3 py-2 text-sm text-warning-fg">
-                        <strong>Atención:</strong> esta cuenta no está en cero
-                        ({amount}).
+                        <strong>Atención:</strong> esta cuenta no está en cero (
+                        {amount}).
                     </div>
                 )}
 
                 <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => onOpenChange(false)}
+                    >
                         Cancelar
                     </Button>
                     <Button
