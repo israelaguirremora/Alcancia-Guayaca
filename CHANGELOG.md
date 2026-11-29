@@ -15,6 +15,12 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-28: Servicios de dominio: cuentas (las tarjetas guardan la deuda inicial en negativo y nunca cuentan como dinero disponible), categorías (máximo dos niveles), movimientos (ingresos, gastos y transferencias de dos filas; sin fechas futuras; sin transferencias desde tarjetas), saldos calculados y calendario de corte y pago de tarjetas con vigencia desde el mes siguiente.
 - 2026-11-28: Catálogo precargado e idempotente de 13 categorías de gasto y 7 de ingreso (`DefaultCatalogSeeder`).
 - 2026-11-28: Pruebas unitarias de `Money` y de la guarda, y pruebas de dominio de saldos, tarjetas, reglas de movimientos, calendario de tarjeta, zona horaria, seeder y restricciones de la base.
+- 2026-11-29: Tema pastel claro y oscuro (lavanda, menta, rosa, celeste y durazno) definido con variables CSS en un solo lugar, con contraste AA en ambos modos.
+- 2026-11-29: Menú flotante de cristal que se abre con el botón "Menú" (General, Cuentas y tarjetas, Categorías, Ajustes y Cerrar sesión), accesible con teclado y lector de pantalla, con fondo sólido si se reduce la transparencia o no hay desenfoque, y sin animaciones si se reduce el movimiento.
+- 2026-11-29: Página General (provisional) y página "Cuentas y tarjetas" (`/cuentas`): resumen de dinero disponible y deuda de tarjetas, listado de cuentas, tarjetas y archivadas, y modales para crear, editar y archivar (con confirmación). Los cambios de corte y pago de una tarjeta se programan para el mes siguiente.
+- 2026-11-29: Página "Categorías" (`/categorias`) con pestañas Gastos e Ingresos, subcategorías de un nivel, archivadas, y modales para crear, renombrar y archivar (con aviso de subcategorías).
+- 2026-11-29: Validación en el servidor con mensajes en español: montos como texto validados con Money y errores de dominio mostrados como error general del formulario.
+- 2026-11-29: Pruebas de controladores (acceso de invitados, cuentas, tarjetas y categorías), del formato de montos en pantalla y de la zona horaria configurada.
 
 ### Cambiado
 - 2026-11-28: El contenedor de Vite incluye PHP (se construye sobre la imagen `app`), porque el plugin Wayfinder del starter kit ejecuta `php artisan wayfinder:generate`.
@@ -22,8 +28,13 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-28: Los cuatro servicios de compose tienen `oom_score_adj` (por defecto 200; `./dev` exporta `OOM_SCORE_ADJ` como el mayor entre el valor de la sesión y 200), lo que permite `podman exec`. `./dev shell`, `./dev artisan` y `./dev psql` vuelven a usar `podman exec` sobre el contenedor en ejecución, en lugar de contenedores efímeros (`run --rm`). Si el servicio no está levantado, indican ejecutar `./dev up`.
 - 2026-11-28: Zona horaria de la aplicación: America/Guayaquil (`APP_TIMEZONE`). Las fechas guardadas antes en UTC no se modificaron.
 - 2026-11-28: `DatabaseSeeder` ya no crea el usuario de prueba del kit; solo carga el catálogo de categorías.
+- 2026-11-29: La barra lateral del kit se reemplazó por una cabecera mínima con el botón "Menú" y el título de la página; los Ajustes del kit funcionan dentro del nuevo diseño.
+- 2026-11-29: `/` redirige al panel General si hay sesión y al inicio de sesión si no la hay; la página de bienvenida de Laravel ya no se muestra.
 
 ### Corregido
 - 2026-11-28: `podman exec` fallaba en los contenedores creados por `podman compose` (`crun: write to /proc/self/oom_score_adj: Permission denied`) porque un proceso sin privilegios no puede bajar su `oom_score_adj` y los contenedores se creaban con un valor menor que el de la sesión. Se resolvió fijando `oom_score_adj` en los servicios de compose (`OOM_SCORE_ADJ`, exportado por `./dev`); `./dev shell`, `./dev artisan` y `./dev psql` dejaron de usar contenedores efímeros (`run --rm`) y volvieron a `podman exec`.
 ### Problemas conocidos
 - 2026-11-28: Las pantallas del kit (inicio de sesión, ajustes) siguen en inglés hasta un prompt de traducción posterior.
+- 2026-11-29: Las pantallas de Ajustes siguen en inglés y con el estilo del kit hasta un prompt de traducción.
+- 2026-11-29: El saldo inicial de una cuenta no se puede editar todavía.
+- 2026-11-29: Quedan componentes de barra lateral del kit sin uso.
