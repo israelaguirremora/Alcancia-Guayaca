@@ -12,6 +12,8 @@ function Toaster({ ...props }: ToasterProps) {
             theme={appearance}
             className="toaster group"
             position="bottom-right"
+            containerAriaLabel="Notificaciones"
+            toastOptions={{ closeButtonAriaLabel: 'Cerrar notificación' }}
             style={
                 {
                     '--normal-bg': 'var(--popover)',
