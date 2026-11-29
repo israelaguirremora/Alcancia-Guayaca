@@ -14,4 +14,17 @@ final class SpanishDate
     {
         return $date->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
     }
+
+    /** e.g. "29 nov 2026" */
+    public static function short(CarbonInterface $date): string
+    {
+        return rtrim($date->locale('es')->isoFormat('D MMM'), '.').' '.$date->format('Y');
+    }
+
+    /** e.g. "Noviembre de 2026" */
+    public static function month(CarbonInterface $date): string
+    {
+        return mb_convert_case(mb_substr($date->locale('es')->isoFormat('MMMM'), 0, 1), MB_CASE_UPPER)
+            .mb_substr($date->locale('es')->isoFormat('MMMM [de] YYYY'), 1);
+    }
 }

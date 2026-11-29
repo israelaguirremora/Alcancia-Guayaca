@@ -1,0 +1,243 @@
+<?php
+
+namespace App\Presenters;
+
+use App\Finance\BalanceService;
+use App\Finance\CategoryKind;
+use App\Finance\FinanceClock;
+use App\Finance\Money;
+use App\Finance\Nature;
+use App\Finance\TransactionType;
+use App\Models\Account;
+use App\Models\Category;
+use App\Models\Transaction;
+use App\Support\SpanishDate;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+
+/**
+ * Read-only props for the movements page and the global "Nuevo movimiento"
+ * form. Money and dates leave the server already formatted.
+ */
+class MovementPresenter
+{
+    public function __construct(private BalanceService $balances) {}
+
+    /**
+     * Movements of one calendar month, optionally filtered by account. A
+     * transfer is a single row (its transfer_out row stands for both).
+     *
+     * @return array<string, mixed>
+     */
+    public function index(?string $month, ?string $accountId): array
+    {
+        $current = FinanceClock::today()->startOfMonth();
+        $selected = $this->resolveMonth($month, $current);
+
+        $accountOptions = Account::query()
+            ->where(fn ($query) => $query->whereNull('archived_at')->orWhereHas('transactions'))
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get();
+
+        $filterAccount = is_numeric($accountId) ? $accountOptions->firstWhere('id', (int) $accountId) : null;
+
+        $query = Transaction::query()
+            ->with(['account', 'category.parent'])
+            ->where('type', '!=', TransactionType::TransferIn->value)
+            ->whereBetween('occurred_on', [$selected->toDateString(), $selected->endOfMonth()->toDateString()])
+            ->orderByDesc('occurred_on')
+            ->orderByDesc('id');
+
+        if ($filterAccount !== null) {
+            $query->where(fn ($inner) => $inner
+                ->where('account_id', $filterAccount->id)
+                ->orWhereIn('transfer_id', Transaction::query()
+                    ->select('transfer_id')
+                    ->whereNotNull('transfer_id')
+                    ->where('account_id', $filterAccount->id)));
+        }
+
+        /** @var Collection<int, Transaction> $rows */
+        $rows = $query->get();
+
+        // Destination rows of the listed transfers, in one query.
+        $incoming = Transaction::query()
+            ->with('account')
+            ->where('type', TransactionType::TransferIn->value)
+            ->whereIn('transfer_id', $rows->pluck('transfer_id')->filter()->unique()->values())
+            ->get()
+            ->keyBy('transfer_id');
+
+        $previous = $selected->subMonthNoOverflow();
+        $next = $selected->addMonthNoOverflow();
+
+        return [
+            'month' => [
+                'value' => $selected->format('Y-m'),
+                'label' => SpanishDate::month($selected),
+                'previous' => $previous->format('Y-m'),
+                'previous_label' => SpanishDate::month($previous),
+                'next' => $next->greaterThan($current) ? null : $next->format('Y-m'),
+                'next_label' => $next->greaterThan($current) ? null : SpanishDate::month($next),
+            ],
+            'filters' => [
+                'account_id' => $filterAccount?->id,
+            ],
+            'accountOptions' => $accountOptions->map(fn (Account $account) => [
+                'id' => $account->id,
+                'label' => $account->isArchived() ? "{$account->name} (archivada)" : $account->name,
+            ])->values()->all(),
+            'movements' => $rows
+                ->map(fn (Transaction $row) => $this->row($row, $row->transfer_id ? $incoming->get($row->transfer_id) : null))
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * Data of the global movement form: active accounts with their computed
+     * balance (one aggregate query), active categories as a two-level tree
+     * per kind, natures and today's date in America/Guayaquil.
+     *
+     * @return array<string, mixed>
+     */
+    public function form(): array
+    {
+        $accounts = Account::query()->active()->orderBy('name')->orderBy('id')->get();
+        $balances = $this->balances->balancesCents($accounts);
+
+        $roots = Category::query()
+            ->active()
+            ->roots()
+            ->with(['children' => fn ($query) => $query->active()->orderBy('name')->orderBy('id')])
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get();
+
+        $tree = fn (CategoryKind $kind) => $roots
+            ->filter(fn (Category $root) => $root->kind === $kind)
+            ->map(fn (Category $root) => [
+                'id' => $root->id,
+                'name' => $root->name,
+                'children' => $root->children
+                    ->map(fn (Category $child) => ['id' => $child->id, 'name' => $child->name])
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+
+        $today = FinanceClock::today();
+
+        return [
+            'today' => $today->toDateString(),
+            'today_label' => SpanishDate::long($today),
+            'accounts' => $accounts->map(fn (Account $account) => [
+                ...$this->accountSummary($account),
+                'balance_formatted' => $this->balanceLabel($account, $balances[$account->id]),
+            ])->values()->all(),
+            'categories' => [
+                'expense' => $tree(CategoryKind::Expense),
+                'income' => $tree(CategoryKind::Income),
+            ],
+            'natures' => array_map(
+                fn (Nature $nature) => ['value' => $nature->value, 'label' => $nature->label()],
+                Nature::cases(),
+            ),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function row(Transaction $row, ?Transaction $incoming): array
+    {
+        $kind = match ($row->type) {
+            TransactionType::Expense => 'expense',
+            TransactionType::Income => 'income',
+            default => 'transfer',
+        };
+
+        $amount = Money::fromCents($row->amount_cents)->format();
+        $category = $row->category;
+
+        return [
+            'id' => $row->id,
+            'kind' => $kind,
+            'kind_label' => match ($kind) {
+                'expense' => 'Gasto',
+                'income' => 'Ingreso',
+                default => 'Transferencia',
+            },
+            'date_label' => SpanishDate::short($row->occurred_on),
+            'category_label' => $category === null
+                ? null
+                : ($category->parent ? "{$category->parent->name} › {$category->name}" : $category->name),
+            'note' => $row->note,
+            'account_label' => $kind === 'transfer'
+                ? "{$row->account->name} → ".($incoming?->account->name ?? '—')
+                : $row->account->name,
+            'nature_label' => $kind === 'expense' ? ($row->nature?->label() ?? 'Sin clasificar') : null,
+            'amount_display' => match ($kind) {
+                'expense' => "-{$amount}",
+                'income' => "+{$amount}",
+                default => $amount,
+            },
+            'edit' => [
+                'type' => $kind,
+                // Same single format function, without thousands separators so it can be parsed back.
+                'amount' => str_replace(',', '', $amount),
+                'occurred_on' => $row->occurred_on->toDateString(),
+                'note' => $row->note ?? '',
+                'account_id' => $kind === 'transfer' ? null : $row->account_id,
+                'from_account_id' => $kind === 'transfer' ? $row->account_id : null,
+                'to_account_id' => $kind === 'transfer' ? $incoming?->account_id : null,
+                'category_id' => $row->category_id,
+                'nature' => $row->nature?->value,
+            ],
+            // Accounts involved, so the form can show archived ones as they are.
+            'accounts' => array_values(array_filter([
+                $this->accountSummary($row->account),
+                $incoming ? $this->accountSummary($incoming->account) : null,
+            ])),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function accountSummary(Account $account): array
+    {
+        return [
+            'id' => $account->id,
+            'name' => $account->name,
+            'type_label' => $account->isCreditCard() ? 'Tarjeta' : $account->type->label(),
+            'is_credit_card' => $account->isCreditCard(),
+            'archived' => $account->isArchived(),
+        ];
+    }
+
+    private function balanceLabel(Account $account, int $balanceCents): string
+    {
+        if (! $account->isCreditCard()) {
+            return 'Saldo '.Money::fromCents($balanceCents)->format();
+        }
+
+        $debt = -$balanceCents;
+
+        return ($debt < 0 ? 'Saldo a favor ' : 'Deuda ').Money::fromCents(abs($debt))->format();
+    }
+
+    private function resolveMonth(?string $month, CarbonImmutable $current): CarbonImmutable
+    {
+        if ($month === null || preg_match('/^\d{4}-(0[1-9]|1[0-2])\z/', $month) !== 1) {
+            return $current;
+        }
+
+        $parsed = FinanceClock::toDate("{$month}-01");
+
+        // Future months are not allowed: fall back to the current one.
+        return $parsed->greaterThan($current) ? $current : $parsed;
+    }
+}

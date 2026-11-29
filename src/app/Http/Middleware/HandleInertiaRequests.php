@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Presenters\MovementPresenter;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,6 +43,9 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            // Global "Nuevo movimiento" form. A closure: resolved only when the
+            // response includes it (skipped on partial reloads that omit it).
+            'movementForm' => fn () => $request->user() ? app(MovementPresenter::class)->form() : null,
         ];
     }
 }
