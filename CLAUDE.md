@@ -13,6 +13,7 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 - Los archivos .env nunca se versionan.
 - TypeScript sin endurecer la configuración por defecto al inicio.
 - Tarjeta de crédito: es una cuenta cuyo saldo es la deuda. Una compra con tarjeta es un gasto en la fecha de la compra (con categoría y naturaleza) y aumenta la deuda; no mueve cuentas bancarias. El pago de la tarjeta es una transferencia que reduce la deuda y NO es un gasto. No hay transferencias desde tarjetas. Se permite pagar de más (deuda negativa = saldo a favor).
+- **Ingresos a tarjeta:** una tarjeta no es una cuenta: un ingreso suma a una cuenta, nunca a una tarjeta (aunque la tarjeta se pague desde esa cuenta). El bloqueo vive solo en el FormRequest; `TransactionService` lo acepta (hay un test que lo usa para un reembolso).
 - Los saldos se calculan siempre (saldo inicial + movimientos) y nunca se guardan. Convención de signo: ingresos y transferencias entrantes suman; gastos y transferencias salientes restan. El saldo inicial de una tarjeta es su deuda inicial y se guarda en negativo.
 - Una transferencia son dos filas enlazadas por transfer_id; se editan y se dan de baja juntas.
 - Bajas: los movimientos usan borrado lógico; las cuentas y categorías usan archived_at. No hay borrado físico en el dominio.
@@ -44,6 +45,7 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 5. Reporte final obligatorio, con tres listas: lo que se cumplió, lo que no se cumplió y las verificaciones que no se pudieron hacer (con el motivo).
 6. Entorno: no instalar nada en el host sin pedirlo. PHP, Composer y Node se ejecutan solo dentro de contenedores.
 7. CHANGELOG: al final de cada prompt se actualiza `CHANGELOG.md` en un commit propio.
+8. **Memoria:** no guardar información del proyecto en memorias ni en archivos fuera del repositorio. Lo que valga la pena conservar va en `CLAUDE.md` o en `CHANGELOG.md`.
 
 ## Idioma
 Código, comentarios y mensajes de commit en inglés. Interfaz de usuario, `CLAUDE.md` y `CHANGELOG.md` en español.

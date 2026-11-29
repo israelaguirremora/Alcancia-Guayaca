@@ -64,7 +64,7 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: Tras retirar la navegación antigua quedan sin uso los hooks `use-initials` y `use-mobile-navigation` (los hooks quedan fuera del alcance del 2B.2a).
 - 2026-11-29: `vp check` informa un problema de formato previo en `pages/settings/profile.tsx`.
 - 2026-11-29: El botón de contraer o expandir el menú mide 32 px en escritorio (el ancho de la barra contraída no admite 44 px).
-- 2026-11-29: `TransactionService` todavía permite registrar un ingreso en una tarjeta; la regla solo se aplica en el formulario HTTP.
+- 2026-11-29: `TransactionService` todavía permite registrar un ingreso en una tarjeta; la regla solo se aplica en el formulario HTTP. Se decidió en el 2C (el usuario: «un ingreso suma a una cuenta, no a una tarjeta») cuando los servicios no se podían modificar; la nota se guardó primero en una memoria fuera del repositorio y en el 2C.1 se trasladó a `CLAUDE.md`.
 - 2026-11-29: No hay alerta de pagos vencidos: el calendario de tarjetas solo calcula la próxima fecha límite.
 - 2026-11-29: Editar un movimiento cuya cuenta está archivada muestra la cuenta, pero el servicio rechaza guardarlo mientras siga archivada.
 - 2026-11-29: El botón de cerrar (X) de los diálogos y hojas del kit mide menos de 44 px; el modal de movimientos ofrece además "Cancelar" de 44 px.
