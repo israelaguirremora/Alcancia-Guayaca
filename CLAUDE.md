@@ -30,6 +30,9 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 - Sin dependencias nuevas sin acordarlo; ante un componente faltante, usar elementos nativos o componentes simples propios.
 - Las acciones destructivas (archivar) piden confirmación y explican su efecto.
 
+## Arquitectura del frontend
+- **Navegación:** la única navegación es la barra lateral actual. Los componentes antiguos del kit (`app-shell`, `app-sidebar`, `nav-*`, etc.) se eliminaron en el 2B.2a: no recrearlos ni reutilizar sus nombres. El control de contraer/expandir vive en la cabecera de la barra (a la derecha del logo si está expandida; bajo el icono si está contraída), nunca en el pie.
+
 ## Reglas de metodología
 1. Git: PROHIBIDO `git stash`, `git rebase` y `git push`. Solo se permite `git commit`, con commits separados por tema y staging selectivo (solo los archivos del tema). Tampoco se usan comandos destructivos: `reset --hard`, `clean -f`, `checkout --`, `restore` para descartar cambios, `commit --amend`, `branch -D` ni opciones de fuerza. No se modifican remotos ni ramas.
 2. Bugs: PROHIBIDO corregir por cuenta propia bugs o errores ajenos al alcance del prompt en curso (incluye trabajo entregado en prompts anteriores). Primero se reportan y se espera decisión. Los fallos del código que se construye en el prompt actual sí se corrigen, para cumplir sus criterios, y se reportan en el resumen final.
