@@ -14,6 +14,7 @@ import {
     useState,
 } from 'react';
 import {
+    AMOUNT_HINT,
     describedBy,
     Field,
     FieldError,
@@ -359,7 +360,7 @@ function MovementForm({
                 id="movement-amount"
                 label="Monto (USD)"
                 error={errors.amount}
-                hint="Usa punto o coma para los decimales, sin separador de miles."
+                hint={AMOUNT_HINT}
             >
                 <Input
                     ref={amountRef}

@@ -2,6 +2,13 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
+/**
+ * Single help text for every field where money is typed (linked to the
+ * field with aria-describedby through Field's hint).
+ */
+export const AMOUNT_HINT =
+    '1234,56 y 1234.56 equivalen a 1234 dólares con 56 centavos. Sin separador de miles.';
+
 /** Errors returned by the server, including the general "form" error. */
 export function formErrors(errors: object): Record<string, string | undefined> {
     return errors as Record<string, string | undefined>;

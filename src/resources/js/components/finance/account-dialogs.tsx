@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
+    AMOUNT_HINT,
     CheckboxField,
     describedBy,
     Field,
@@ -205,11 +206,7 @@ export function CreateAccountDialog({
                         id="account-opening"
                         label={isCard ? 'Deuda inicial' : 'Saldo inicial'}
                         error={errors.opening_balance}
-                        hint={
-                            isCard
-                                ? 'Lo que debes hoy en la tarjeta. No admite valores negativos.'
-                                : 'Usa punto o coma para los decimales, sin separador de miles. Puede ser negativo.'
-                        }
+                        hint={AMOUNT_HINT}
                     >
                         <Input
                             id="account-opening"
