@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Finance\AccountController;
+use App\Http\Controllers\Finance\CategoryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +19,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('cuentas/{account}', [AccountController::class, 'update'])->name('accounts.update');
     Route::post('cuentas/{account}/archivar', [AccountController::class, 'archive'])->name('accounts.archive');
     Route::post('cuentas/{account}/desarchivar', [AccountController::class, 'unarchive'])->name('accounts.unarchive');
+
+    Route::get('categorias', [CategoryController::class, 'index'])->name('categories.index');
+    Route::post('categorias', [CategoryController::class, 'store'])->name('categories.store');
+    Route::put('categorias/{category}', [CategoryController::class, 'update'])->name('categories.update');
+    Route::post('categorias/{category}/archivar', [CategoryController::class, 'archive'])->name('categories.archive');
+    Route::post('categorias/{category}/desarchivar', [CategoryController::class, 'unarchive'])->name('categories.unarchive');
 });
 
 require __DIR__.'/settings.php';
