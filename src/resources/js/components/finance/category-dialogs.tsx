@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -11,13 +12,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
+    CheckboxField,
     describedBy,
     Field,
+    FieldError,
     FormError,
     formErrors,
     NativeSelect,
 } from '@/components/finance/form-fields';
-import { archive, store, update } from '@/routes/categories';
+import { archive, deletion, destroy, store, update } from '@/routes/categories';
 import type { CategoryChild, CategoryKindValue } from '@/types/finance';
 
 type DialogProps = {
@@ -261,6 +264,268 @@ export function ArchiveCategoryDialog({
                         Archivar
                     </Button>
                 </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+type DeletionSummary = { children: number; active_movements: number };
+
+const RESOLUTIONS = [
+    {
+        value: 'archive',
+        label: 'Archivarla',
+        hint: 'No se borra: deja de ofrecerse al registrar movimientos (también sus subcategorías) y los movimientos la conservan.',
+    },
+    {
+        value: 'reassign',
+        label: 'Reasignar los movimientos y borrarla',
+        hint: 'Los movimientos pasan a otra categoría del mismo tipo.',
+    },
+    {
+        value: 'uncategorize',
+        label: 'Borrarla y dejar los movimientos sin categoría',
+        hint: 'Los movimientos se conservan, pero sin categoría.',
+    },
+] as const;
+
+/**
+ * Delete a category for real. The dialog first asks the server (read-only)
+ * how many subcategories and active movements the tree has; with active
+ * movements the user picks one of three ways out.
+ */
+export function DeleteCategoryDialog({
+    open,
+    onOpenChange,
+    category,
+    targets,
+}: DialogProps & {
+    category: CategoryChild;
+    /** Active categories of the same kind outside the deleted tree. */
+    targets: { id: number; label: string }[];
+}) {
+    const [summary, setSummary] = useState<DeletionSummary | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [confirmed, setConfirmed] = useState(false);
+    const form = useForm({ resolution: '', target_id: '' });
+    const errors = formErrors(form.errors);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        fetch(deletion.url(category.id), {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+        })
+            .then((response) =>
+                response.ok ? response.json() : Promise.reject(),
+            )
+            .then((data: DeletionSummary) => !cancelled && setSummary(data))
+            .catch(
+                () =>
+                    !cancelled &&
+                    setLoadError(
+                        'No se pudo consultar la categoría. Cierra el diálogo e inténtalo de nuevo.',
+                    ),
+            );
+
+        return () => {
+            cancelled = true;
+        };
+    }, [category.id]);
+
+    const movements = summary?.active_movements ?? 0;
+    const hasMovements = movements > 0;
+    const resolution = form.data.resolution;
+    const movementsText = `${movements} ${movements === 1 ? 'movimiento activo' : 'movimientos activos'}`;
+    const blocked =
+        summary === null ||
+        form.processing ||
+        (hasMovements && resolution === 'uncategorize' && !confirmed);
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.transform((data) => ({
+            resolution: hasMovements ? data.resolution || null : null,
+            target_id:
+                hasMovements && data.resolution === 'reassign'
+                    ? data.target_id || null
+                    : null,
+        }));
+        form.delete(destroy.url(category.id), {
+            preserveScroll: true,
+            onSuccess: () => onOpenChange(false),
+        });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>¿Borrar «{category.name}»?</DialogTitle>
+                    <DialogDescription>
+                        Borrar es definitivo: la categoría desaparece y no se
+                        puede recuperar. Los movimientos dados de baja que la
+                        usaban quedan sin categoría.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={submit} className="grid gap-4" noValidate>
+                    <FormError
+                        message={errors.form ?? loadError ?? undefined}
+                    />
+
+                    <p aria-live="polite" className="sr-only">
+                        {summary === null && !loadError
+                            ? 'Consultando la categoría…'
+                            : ''}
+                    </p>
+                    {summary === null && !loadError && (
+                        <p className="text-sm text-muted-foreground">
+                            Consultando la categoría…
+                        </p>
+                    )}
+
+                    {summary !== null && summary.children > 0 && (
+                        <div className="rounded-lg border border-warning-line bg-warning-subtle px-3 py-2 text-sm text-warning-fg">
+                            Borrar esta categoría también borra sus
+                            subcategorías ({summary.children}).
+                        </div>
+                    )}
+
+                    {summary !== null && !hasMovements && (
+                        <p className="text-sm">
+                            No tiene movimientos activos, así que se borrará
+                            directamente.
+                        </p>
+                    )}
+
+                    {hasMovements && (
+                        <fieldset
+                            className="grid gap-2"
+                            aria-describedby={
+                                errors.resolution
+                                    ? 'category-resolution-error'
+                                    : undefined
+                            }
+                        >
+                            <legend className="mb-2 text-sm font-medium">
+                                La categoría tiene {movementsText}. ¿Qué hacemos
+                                con ellos?
+                            </legend>
+                            {RESOLUTIONS.map((option) => {
+                                const id = `category-resolution-${option.value}`;
+
+                                return (
+                                    <div
+                                        key={option.value}
+                                        className="flex items-start gap-3 rounded-md border border-input bg-card px-3 py-2 has-checked:border-ring has-checked:bg-accent"
+                                    >
+                                        <input
+                                            id={id}
+                                            type="radio"
+                                            name="category-resolution"
+                                            value={option.value}
+                                            checked={
+                                                resolution === option.value
+                                            }
+                                            onChange={() =>
+                                                form.setData(
+                                                    'resolution',
+                                                    option.value,
+                                                )
+                                            }
+                                            aria-describedby={`${id}-hint`}
+                                            className="mt-1 size-4 shrink-0 accent-primary"
+                                        />
+                                        <label
+                                            htmlFor={id}
+                                            className="grid min-h-11 flex-1 cursor-pointer content-center gap-0.5 text-sm"
+                                        >
+                                            <span className="font-medium">
+                                                {option.label}
+                                            </span>
+                                            <span
+                                                id={`${id}-hint`}
+                                                className="text-muted-foreground"
+                                            >
+                                                {option.hint}
+                                            </span>
+                                        </label>
+                                    </div>
+                                );
+                            })}
+                            <FieldError
+                                id="category-resolution-error"
+                                message={errors.resolution}
+                            />
+                        </fieldset>
+                    )}
+
+                    {hasMovements && resolution === 'reassign' && (
+                        <Field
+                            id="category-target"
+                            label="Mover los movimientos a"
+                            error={errors.target_id}
+                        >
+                            <NativeSelect
+                                id="category-target"
+                                className="h-11 md:h-10"
+                                value={form.data.target_id}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'target_id',
+                                        event.target.value,
+                                    )
+                                }
+                                {...describedBy(
+                                    'category-target',
+                                    errors.target_id,
+                                )}
+                            >
+                                <option value="">Elige una categoría</option>
+                                {targets.map((target) => (
+                                    <option key={target.id} value={target.id}>
+                                        {target.label}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </Field>
+                    )}
+
+                    {hasMovements && resolution === 'uncategorize' && (
+                        <CheckboxField
+                            id="category-confirm-uncategorize"
+                            label={`Entiendo que ${movementsText} quedarán sin categoría.`}
+                            checked={confirmed}
+                            onChange={setConfirmed}
+                        />
+                    )}
+
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11"
+                            onClick={() => onOpenChange(false)}
+                        >
+                            Cancelar
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="destructive"
+                            className="min-h-11"
+                            disabled={blocked}
+                        >
+                            {hasMovements && resolution === 'archive'
+                                ? 'Archivar'
+                                : 'Borrar'}
+                        </Button>
+                    </DialogFooter>
+                </form>
             </DialogContent>
         </Dialog>
     );

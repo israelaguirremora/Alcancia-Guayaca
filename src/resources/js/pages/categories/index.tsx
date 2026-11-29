@@ -1,10 +1,11 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Archive, ArchiveRestore, Pencil, Plus } from 'lucide-react';
+import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
 import { useRef, useState } from 'react';
 import {
     ArchiveCategoryDialog,
     CreateCategoryDialog,
+    DeleteCategoryDialog,
     RenameCategoryDialog,
 } from '@/components/finance/category-dialogs';
 import { FormError, formErrors } from '@/components/finance/form-fields';
@@ -30,10 +31,12 @@ function RowActions({
     category,
     onRename,
     onArchive,
+    onDelete,
 }: {
     category: CategoryChild;
     onRename: () => void;
     onArchive?: () => void;
+    onDelete?: () => void;
 }) {
     if (category.archived) {
         return (
@@ -80,8 +83,41 @@ function RowActions({
                     <span className="sr-only"> {category.name}</span>
                 </Button>
             )}
+            {onDelete && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={onDelete}
+                >
+                    <Trash2 aria-hidden="true" />
+                    Borrar
+                    <span className="sr-only"> {category.name}</span>
+                </Button>
+            )}
         </div>
     );
+}
+
+/**
+ * Active categories of the current kind outside the tree being deleted
+ * (the category itself and, for a parent, its children).
+ */
+function reassignTargets(
+    activeRoots: CategoryRow[],
+    deletingId: number,
+): { id: number; label: string }[] {
+    return activeRoots
+        .filter((root) => root.id !== deletingId)
+        .flatMap((root) => [
+            { id: root.id, label: root.name },
+            ...root.children
+                .filter((child) => !child.archived && child.id !== deletingId)
+                .map((child) => ({
+                    id: child.id,
+                    label: `${root.name} › ${child.name}`,
+                })),
+        ]);
 }
 
 export default function CategoriesIndex({ categories, kinds }: Props) {
@@ -89,6 +125,7 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
     const [creating, setCreating] = useState(false);
     const [renaming, setRenaming] = useState<CategoryChild | null>(null);
     const [archiving, setArchiving] = useState<ArchiveTarget | null>(null);
+    const [deleting, setDeleting] = useState<CategoryChild | null>(null);
     const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
     const pageErrors = formErrors(usePage().props.errors ?? {});
 
@@ -216,6 +253,9 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                                             activeChildren.length,
                                                     })
                                                 }
+                                                onDelete={() =>
+                                                    setDeleting(root)
+                                                }
                                             />
                                         </div>
                                         {activeChildren.length > 0 && (
@@ -244,6 +284,11 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                                                         child,
                                                                     activeChildren: 0,
                                                                 })
+                                                            }
+                                                            onDelete={() =>
+                                                                setDeleting(
+                                                                    child,
+                                                                )
                                                             }
                                                         />
                                                     </li>
@@ -338,6 +383,16 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                     open
                     onOpenChange={(open) => !open && setRenaming(null)}
                     category={renaming}
+                />
+            )}
+
+            {deleting && (
+                <DeleteCategoryDialog
+                    key={deleting.id}
+                    open
+                    onOpenChange={(open) => !open && setDeleting(null)}
+                    category={deleting}
+                    targets={reassignTargets(activeRoots, deleting.id)}
                 />
             )}
 
