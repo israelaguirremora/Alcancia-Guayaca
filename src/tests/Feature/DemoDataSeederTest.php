@@ -10,7 +10,7 @@ use Database\Seeders\DemoDataSeeder;
 it('refuses to run outside the local environment', function () {
     expect(app()->environment())->toBe('testing');
 
-    expect(fn () => $this->seed(DemoDataSeeder::class))
+    expect(fn () => app(DemoDataSeeder::class)->run())
         ->toThrow(RuntimeException::class, 'DemoDataSeeder solo se ejecuta en el entorno local (entorno actual: testing).');
 
     expect(Account::count())->toBe(0);
@@ -20,7 +20,7 @@ it('creates the demo data once and is idempotent', function (string $today) {
     freezeGuayaquil($today);
     $this->app['env'] = 'local';
 
-    $this->seed(DemoDataSeeder::class);
+    app(DemoDataSeeder::class)->run();
 
     $counts = fn () => [Account::count(), Category::count(), CardBillingRule::count(), Transaction::withTrashed()->count()];
     expect($counts())->toBe([5, 8, 1, 29])
@@ -39,7 +39,7 @@ it('creates the demo data once and is idempotent', function (string $today) {
     }
     expect(Transaction::where('occurred_on', '>', now('America/Guayaquil')->toDateString())->count())->toBe(0);
 
-    $this->seed(DemoDataSeeder::class);
+    app(DemoDataSeeder::class)->run();
 
     expect($counts())->toBe([5, 8, 1, 29]);
 })->with([
