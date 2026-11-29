@@ -1,21 +1,249 @@
-import { Head } from '@inertiajs/react';
-import { LayoutDashboard } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import {
+    CircleAlert,
+    CreditCard,
+    PiggyBank,
+    TriangleAlert,
+} from 'lucide-react';
+import type {
+    ChartMonth,
+    ChartPoint,
+    ChartSeries,
+} from '@/components/dashboard/charts';
+import { DashboardCard, MonthlyBarChart } from '@/components/dashboard/charts';
+import { cn } from '@/lib/utils';
+import { index as accountsIndex } from '@/routes/accounts';
 
-export default function Dashboard() {
+type Payment = {
+    account_id: number;
+    name: string;
+    has_rule: boolean;
+    due_date: string | null;
+    due_label: string | null;
+    days: number | null;
+    days_label: string | null;
+    debt_label: string;
+    debt_formatted: string;
+};
+
+type Alert = { level: 'warning' | 'danger'; title: string; message: string };
+
+type Props = {
+    months: ChartMonth[];
+    expenses: {
+        series: ChartSeries[];
+        totals: ChartPoint[];
+        has_data: boolean;
+    };
+    income: { totals: ChartPoint[]; has_data: boolean };
+    payments: Payment[];
+    alerts: Alert[];
+    savings: {
+        accounts: { id: number; name: string; balance_formatted: string }[];
+        total_formatted: string;
+    };
+};
+
+function EmptyState({ children }: { children: string }) {
+    return <p className="text-sm text-muted-foreground">{children}</p>;
+}
+
+const ALERT_STYLE = {
+    warning: {
+        icon: TriangleAlert,
+        label: 'Aviso',
+        className: 'border-warning-line bg-warning-subtle text-warning-fg',
+    },
+    danger: {
+        icon: CircleAlert,
+        label: 'Importante',
+        className: 'border-danger-line bg-danger-subtle text-danger-fg',
+    },
+} as const;
+
+export default function Dashboard({
+    months,
+    expenses,
+    income,
+    payments,
+    alerts,
+    savings,
+}: Props) {
+    const range = `${months[0].long_label} a ${months[months.length - 1].long_label}`;
+
     return (
         <>
             <Head title="General" />
-            <section className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card px-6 py-12 text-center">
-                <span className="flex size-12 items-center justify-center rounded-full bg-accent-subtle text-accent-fg">
-                    <LayoutDashboard className="size-6" aria-hidden="true" />
-                </span>
-                <h2 className="text-lg font-semibold">Panel general</h2>
-                <p className="max-w-md text-sm text-muted-foreground">
-                    Aquí vivirá el panel con el resumen de tus finanzas. Por
-                    ahora puedes gestionar tus cuentas, tarjetas y categorías
-                    desde el menú.
-                </p>
-            </section>
+
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
+                <DashboardCard title="Gastos por mes y naturaleza">
+                    {expenses.has_data ? (
+                        <MonthlyBarChart
+                            title="Gastos por mes y naturaleza"
+                            description={`Barras apiladas de ${range}: cada barra es el total de gastos del mes, dividido en necesario, gusto, imprevisto y, si existe, sin clasificar. Incluye compras con tarjeta; no incluye transferencias.`}
+                            months={months}
+                            series={expenses.series}
+                            totals={expenses.totals}
+                        />
+                    ) : (
+                        <EmptyState>
+                            Aún no hay gastos en los últimos tres meses.
+                        </EmptyState>
+                    )}
+                </DashboardCard>
+
+                <DashboardCard title="Ingresos por mes">
+                    {income.has_data ? (
+                        <MonthlyBarChart
+                            title="Ingresos por mes"
+                            description={`Barras con el total de ingresos de cada mes, de ${range}. No incluye transferencias.`}
+                            months={months}
+                            series={[
+                                {
+                                    key: 'income',
+                                    label: 'Ingresos',
+                                    values: income.totals,
+                                },
+                            ]}
+                            totals={income.totals}
+                        />
+                    ) : (
+                        <EmptyState>
+                            Aún no hay ingresos en los últimos tres meses.
+                        </EmptyState>
+                    )}
+                </DashboardCard>
+
+                <DashboardCard title="Pagos próximos">
+                    {payments.length === 0 ? (
+                        <EmptyState>
+                            No tienes tarjetas de crédito activas.
+                        </EmptyState>
+                    ) : (
+                        <ul className="grid gap-3">
+                            {payments.map((payment) => (
+                                <li
+                                    key={payment.account_id}
+                                    className="flex items-start gap-3 rounded-lg border border-border p-3"
+                                >
+                                    <CreditCard
+                                        className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+                                        aria-hidden="true"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="font-medium">
+                                            {payment.name}
+                                        </p>
+                                        {payment.has_rule ? (
+                                            <>
+                                                <p className="text-sm">
+                                                    {payment.days_label} ·{' '}
+                                                    {payment.due_label}
+                                                </p>
+                                                <p className="text-sm text-muted-foreground">
+                                                    {payment.debt_label}:{' '}
+                                                    <span className="font-semibold text-foreground tabular-nums">
+                                                        {payment.debt_formatted}
+                                                    </span>
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <p className="text-sm text-muted-foreground">
+                                                Sin calendario de pago.{' '}
+                                                <Link
+                                                    href={accountsIndex()}
+                                                    className="inline-flex min-h-11 items-center font-medium text-accent-fg underline underline-offset-4 md:min-h-0"
+                                                >
+                                                    Configurarlo en Cuentas y
+                                                    tarjetas
+                                                </Link>
+                                            </p>
+                                        )}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                        La deuda actual es el saldo de hoy de la tarjeta, no el
+                        monto del estado de cuenta.
+                    </p>
+                </DashboardCard>
+
+                <DashboardCard title="Alertas">
+                    {alerts.length === 0 ? (
+                        <EmptyState>No hay alertas.</EmptyState>
+                    ) : (
+                        <ul className="grid gap-3">
+                            {alerts.map((alert) => {
+                                const style = ALERT_STYLE[alert.level];
+                                const Icon = style.icon;
+
+                                return (
+                                    <li
+                                        key={alert.title}
+                                        className={cn(
+                                            'flex items-start gap-3 rounded-lg border p-3 text-sm',
+                                            style.className,
+                                        )}
+                                    >
+                                        <Icon
+                                            className="mt-0.5 size-5 shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                        <div>
+                                            <p className="font-semibold">
+                                                <span className="sr-only">
+                                                    {style.label}:{' '}
+                                                </span>
+                                                {alert.title}
+                                            </p>
+                                            <p>{alert.message}</p>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </DashboardCard>
+
+                <DashboardCard title="Ahorro / inversiones">
+                    {savings.accounts.length === 0 ? (
+                        <EmptyState>
+                            No tienes cuentas de inversión o fideicomiso
+                            activas.
+                        </EmptyState>
+                    ) : (
+                        <dl className="grid gap-2 text-sm">
+                            {savings.accounts.map((account) => (
+                                <div
+                                    key={account.id}
+                                    className="flex items-center justify-between gap-3"
+                                >
+                                    <dt className="flex min-w-0 items-center gap-2">
+                                        <PiggyBank
+                                            className="size-4 shrink-0 text-muted-foreground"
+                                            aria-hidden="true"
+                                        />
+                                        <span className="truncate">
+                                            {account.name}
+                                        </span>
+                                    </dt>
+                                    <dd className="tabular-nums">
+                                        {account.balance_formatted}
+                                    </dd>
+                                </div>
+                            ))}
+                            <div className="flex items-center justify-between gap-3 border-t border-border pt-2 font-semibold">
+                                <dt>Total</dt>
+                                <dd className="tabular-nums">
+                                    {savings.total_formatted}
+                                </dd>
+                            </div>
+                        </dl>
+                    )}
+                </DashboardCard>
+            </div>
         </>
     );
 }
