@@ -45,6 +45,21 @@ type Props = {
     };
 };
 
+/** A card without billing rule: link to configure it. */
+function NoRuleNotice() {
+    return (
+        <p className="text-sm text-muted-foreground">
+            Sin calendario de pago.{' '}
+            <Link
+                href={accountsIndex()}
+                className="inline-flex min-h-11 items-center font-medium text-accent-fg underline underline-offset-4 md:min-h-0"
+            >
+                Configurarlo en Cuentas y tarjetas
+            </Link>
+        </p>
+    );
+}
+
 function EmptyState({ children }: { children: string }) {
     return <p className="text-sm text-muted-foreground">{children}</p>;
 }
@@ -151,6 +166,9 @@ export default function Dashboard({
                                                         </span>
                                                     </p>
                                                 )}
+                                                {!payment.has_rule && (
+                                                    <NoRuleNotice />
+                                                )}
                                             </>
                                         ) : payment.has_rule ? (
                                             <>
@@ -166,16 +184,7 @@ export default function Dashboard({
                                                 </p>
                                             </>
                                         ) : (
-                                            <p className="text-sm text-muted-foreground">
-                                                Sin calendario de pago.{' '}
-                                                <Link
-                                                    href={accountsIndex()}
-                                                    className="inline-flex min-h-11 items-center font-medium text-accent-fg underline underline-offset-4 md:min-h-0"
-                                                >
-                                                    Configurarlo en Cuentas y
-                                                    tarjetas
-                                                </Link>
-                                            </p>
+                                            <NoRuleNotice />
                                         )}
                                     </div>
                                 </li>
