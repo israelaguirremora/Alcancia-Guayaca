@@ -21,6 +21,14 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: Página "Categorías" (`/categorias`) con pestañas Gastos e Ingresos, subcategorías de un nivel, archivadas, y modales para crear, renombrar y archivar (con aviso de subcategorías).
 - 2026-11-29: Validación en el servidor con mensajes en español: montos como texto validados con Money y errores de dominio mostrados como error general del formulario.
 - 2026-11-29: Pruebas de controladores (acceso de invitados, cuentas, tarjetas y categorías), del formato de montos en pantalla y de la zona horaria configurada.
+- 2026-11-29: Página "Movimientos" (`/movimientos`): navegación por mes (sin meses futuros), filtro por cuenta (incluye cuentas archivadas con movimientos, rotuladas "(archivada)"), tabla en escritorio y filas apiladas en móvil, montos con signo y color, edición y baja con confirmación (una transferencia se elimina completa). Una transferencia se muestra como una sola fila "Origen → Destino".
+- 2026-11-29: Modal global "Nuevo movimiento" (botón en la cabecera de todas las páginas): pestañas Gasto / Ingreso / Transferencia, foco inicial en el monto, selector de cuentas propio con buscador (patrón combobox) que muestra tipo y saldo, categoría, naturaleza obligatoria en gastos, fecha de hoy entregada por el servidor y nota. Hoja inferior en móvil. El mismo modal sirve para editar (el tipo no se cambia).
+- 2026-11-29: Endpoints de movimientos (`movements.index`, `movements.store`, `movements.update`, `movements.destroy`) sobre `TransactionService`, con validación en español; un ingreso no puede ir a una tarjeta (validado en el formulario).
+- 2026-11-29: Panel General con datos reales: gastos de los últimos tres meses apilados por naturaleza (con serie "Sin clasificar" solo si hay datos) e ingresos por mes, con patrones de relleno, leyenda, tooltips y tabla de datos equivalente; pagos próximos de tarjetas con su deuda actual; alertas (pago dentro de los días de aviso y saldo negativo en cuentas disponibles); bloque Ahorro / inversiones.
+- 2026-11-29: Tokens de color para series de gráficos (`--role-chart-*`) tomados de la paleta de visualización de datos de Primer (`@primer/primitives` 11.10.0), en claro y oscuro, sin rojo ni verde.
+- 2026-11-29: Dependencia `recharts` 3.11.3 (solo para gráficos).
+- 2026-11-29: Entrada "Movimientos" en la barra lateral (tras General).
+- 2026-11-29: Pruebas de movimientos (listado, filtros, alta de cada tipo, rechazos, edición, baja) y del panel General (agregación, naturalezas, exclusiones, pagos próximos, alertas, ahorro).
 
 ### Eliminado
 - 2026-11-29: Componentes antiguos de navegación del kit sin uso: `app-shell`, `app-content`, `app-sidebar`, `app-sidebar-header`, `app-header`, `nav-main`, `nav-footer`, `nav-user`, `user-menu-content`, `user-info`, `breadcrumbs` y `app-logo`.
@@ -38,6 +46,9 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: El contenido usa todo el ancho disponible (tope configurable en una sola variable CSS, sin tope por defecto); cuentas, tarjetas y categorías se muestran como tarjetas en una cuadrícula responsiva.
 - 2026-11-29: Nueva paleta basada en GitHub Primer (`@primer/primitives` 11.10.0, licencia MIT verificada), con tokens semánticos en claro y oscuro: acento azul para botones primarios, dinero disponible e información; verde para ingresos y lo positivo; rojo para gastos, deuda y acciones destructivas; amarillo para avisos. Se retiró la paleta pastel.
 - 2026-11-29: Se retiró el menú flotante de cristal y sus estilos.
+- 2026-11-29: `/dashboard` lo atiende `DashboardController` (antes era una página estática).
+- 2026-11-29: El botón de contraer o expandir el menú ya no lleva `aria-expanded` (la etiqueta cambia entre "Contraer menú" y "Expandir menú"); conserva `aria-controls` porque el `Sidebar` del kit reenvía el `id`.
+- 2026-11-29: Formato aplicado (sin cambios de lógica) a `finance/account-dialogs.tsx`, `finance/category-dialogs.tsx`, `finance/form-fields.tsx`, `pages/accounts/index.tsx` y `pages/categories/index.tsx`.
 - 2026-11-29: El control para contraer o expandir el menú pasó del pie a la cabecera de la barra lateral: con la barra expandida, botón de solo icono a la derecha de "Alcancía Guayaca"; con la barra contraída, siempre visible justo debajo del icono de la alcancía. Tiene nombre accesible ("Contraer menú" / "Expandir menú") y un tooltip con el atajo (`Ctrl+B` / `⌘B`). En el cajón móvil no aparece.
 
 ### Corregido
@@ -51,5 +62,9 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: El saldo inicial de una cuenta no se puede editar todavía.
 - 2026-11-29: Quedan sin uso componentes de interfaz del kit (`components/ui/*`) que la aplicación no emplea; se revisarán después del 2C.
 - 2026-11-29: Tras retirar la navegación antigua quedan sin uso los hooks `use-initials` y `use-mobile-navigation` (los hooks quedan fuera del alcance del 2B.2a).
-- 2026-11-29: `vp check` informa problemas de formato previos en `finance/account-dialogs.tsx`, `finance/category-dialogs.tsx`, `finance/form-fields.tsx`, `pages/accounts/index.tsx`, `pages/categories/index.tsx` y `pages/settings/profile.tsx`.
+- 2026-11-29: `vp check` informa un problema de formato previo en `pages/settings/profile.tsx`.
 - 2026-11-29: El botón de contraer o expandir el menú mide 32 px en escritorio (el ancho de la barra contraída no admite 44 px).
+- 2026-11-29: `TransactionService` todavía permite registrar un ingreso en una tarjeta; la regla solo se aplica en el formulario HTTP.
+- 2026-11-29: No hay alerta de pagos vencidos: el calendario de tarjetas solo calcula la próxima fecha límite.
+- 2026-11-29: Editar un movimiento cuya cuenta está archivada muestra la cuenta, pero el servicio rechaza guardarlo mientras siga archivada.
+- 2026-11-29: El botón de cerrar (X) de los diálogos y hojas del kit mide menos de 44 px; el modal de movimientos ofrece además "Cancelar" de 44 px.
