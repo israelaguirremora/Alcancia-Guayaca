@@ -198,3 +198,29 @@
         @apply bg-background text-foreground;
     }
 }
+
+@layer components {
+    /* Floating glass menu. The translucent --glass background alone keeps AA
+       contrast; blur is decorative. Solid fallback when transparency is
+       reduced or backdrop-filter is not supported. */
+    .glass-panel {
+        background-color: var(--glass-solid);
+    }
+
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+        .glass-panel {
+            background-color: var(--glass);
+            -webkit-backdrop-filter: blur(18px) saturate(140%);
+            backdrop-filter: blur(18px) saturate(140%);
+        }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+        .glass-panel {
+            background-color: var(--glass-solid);
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+        }
+    }
+}
+

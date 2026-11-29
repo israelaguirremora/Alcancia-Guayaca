@@ -4,6 +4,8 @@ import type { BreadcrumbItem } from '@/types/navigation';
 export type AppLayoutProps = {
     children: ReactNode;
     breadcrumbs?: BreadcrumbItem[];
+    /** Page title shown in the header; defaults to the last breadcrumb. */
+    title?: string;
 };
 
 export type AppVariant = 'header' | 'sidebar';
