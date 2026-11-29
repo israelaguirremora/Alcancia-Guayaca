@@ -24,10 +24,12 @@ case "$cmd" in
     up)       compose build app && compose up -d --build "$@" ;;
     down)     compose down "$@" ;;
     logs)     compose logs -f "$@" ;;
-    shell)    compose exec app bash "$@" ;;
-    artisan)  compose exec app php artisan "$@" ;;
+    # One-off containers (run --rm) instead of exec: on this host, exec into
+    # compose-created containers fails (crun: oom_score_adj permission denied).
+    shell)    compose run --rm app bash "$@" ;;
+    artisan)  compose run --rm app php artisan "$@" ;;
     composer) compose run --rm --no-deps app composer "$@" ;;
     npm)      compose run --rm --no-deps node npm "$@" ;;
-    psql)     compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' ;;
+    psql)     compose run --rm --no-deps db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB"' ;;
     *)        usage ;;
 esac
