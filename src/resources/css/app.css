@@ -128,6 +128,11 @@
     /* Focus */
     --focus-ring: #0969da; /* focus-outlineColor (borderColor-accent-emphasis) */
     --overlay: #ffffff; /* overlay-bgColor */
+    /* Chart series (Primer data-vis emphasis, @primer/primitives 11.10.0). No red or green: they mean expense/debt and income. */
+    --role-chart-necessary: #006edb; /* data-blue-color-emphasis */
+    --role-chart-want: #eb670f; /* data-orange-color-emphasis */
+    --role-chart-unforeseen: #9d615c; /* data-auburn-color-emphasis */
+    --role-chart-unclassified: #808fa3; /* data-gray-color-emphasis */
 
     /* Kit tokens mapped to the semantic palette */
     --background: var(--surface-default);
@@ -201,6 +206,11 @@
     /* Focus */
     --focus-ring: #1f6feb; /* focus-outlineColor (borderColor-accent-emphasis) */
     --overlay: #010409; /* overlay-bgColor */
+    /* Chart series */
+    --role-chart-necessary: #0576ff; /* data-blue-color-emphasis */
+    --role-chart-want: #984b10; /* data-orange-color-emphasis */
+    --role-chart-unforeseen: #a86f6b; /* data-auburn-color-emphasis */
+    --role-chart-unclassified: #576270; /* data-gray-color-emphasis */
 }
 
 @layer base {
