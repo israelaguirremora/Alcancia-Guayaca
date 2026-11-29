@@ -22,16 +22,18 @@ export type ChartSeries = {
     values: ChartPoint[];
 };
 
-type Fill = 'solid' | 'stripes' | 'dots' | 'cross';
-
-/** Color token and fill pattern per series: the pattern repeats the meaning of the color. */
-const SERIES_STYLE: Record<string, { color: string; fill: Fill }> = {
-    necessary: { color: 'var(--role-chart-necessary)', fill: 'solid' },
-    want: { color: 'var(--role-chart-want)', fill: 'stripes' },
-    unforeseen: { color: 'var(--role-chart-unforeseen)', fill: 'dots' },
-    unclassified: { color: 'var(--role-chart-unclassified)', fill: 'cross' },
-    income: { color: 'var(--role-success-fg)', fill: 'solid' },
+/** Flat color token per series (same in bars and legend). */
+const SERIES_COLOR: Record<string, string> = {
+    necessary: 'var(--role-chart-necessary)',
+    want: 'var(--role-chart-want)',
+    unforeseen: 'var(--role-chart-unforeseen)',
+    unclassified: 'var(--role-chart-unclassified)',
+    income: 'var(--role-success-fg)',
 };
+
+function seriesColor(key: string): string {
+    return SERIES_COLOR[key] ?? SERIES_COLOR.unclassified;
+}
 
 const reducedMotionQuery =
     typeof window === 'undefined'
@@ -52,34 +54,8 @@ function usePrefersReducedMotion(): boolean {
     );
 }
 
-/** SVG pattern for one series; marks are drawn in the card surface color. */
-function SeriesPattern({ id, seriesKey }: { id: string; seriesKey: string }) {
-    const { color, fill } =
-        SERIES_STYLE[seriesKey] ?? SERIES_STYLE.unclassified;
-    const mark = { stroke: 'var(--card)', strokeWidth: 1.5 };
-
-    return (
-        <pattern id={id} width="8" height="8" patternUnits="userSpaceOnUse">
-            <rect width="8" height="8" style={{ fill: color }} />
-            {fill === 'stripes' && (
-                <path d="M-2,2 l4,-4 M0,8 l8,-8 M6,10 l4,-4" style={mark} />
-            )}
-            {fill === 'dots' && (
-                <circle cx="4" cy="4" r="1.6" style={{ fill: 'var(--card)' }} />
-            )}
-            {fill === 'cross' && <path d="M0,0 L8,8 M8,0 L0,8" style={mark} />}
-        </pattern>
-    );
-}
-
-function patternId(prefix: string, key: string): string {
-    return `${prefix}-pattern-${key}`;
-}
-
-/** Legend with the same color and pattern as the bars. */
+/** Legend with the same flat colors as the bars. */
 function Legend({ series }: { series: ChartSeries[] }) {
-    const prefix = useId().replace(/:/g, '');
-
     return (
         <ul
             className="flex flex-wrap gap-x-4 gap-y-1 text-sm"
@@ -87,23 +63,10 @@ function Legend({ series }: { series: ChartSeries[] }) {
         >
             {series.map((item) => (
                 <li key={item.key} className="flex items-center gap-2">
-                    <svg width="20" height="14" className="shrink-0">
-                        <defs>
-                            <SeriesPattern
-                                id={patternId(prefix, item.key)}
-                                seriesKey={item.key}
-                            />
-                        </defs>
-                        <rect
-                            x="0.5"
-                            y="0.5"
-                            width="19"
-                            height="13"
-                            rx="2"
-                            fill={`url(#${patternId(prefix, item.key)})`}
-                            style={{ stroke: 'var(--border-emphasis)' }}
-                        />
-                    </svg>
+                    <span
+                        className="size-3.5 shrink-0 rounded-sm"
+                        style={{ backgroundColor: seriesColor(item.key) }}
+                    />
                     {item.label}
                 </li>
             ))}
@@ -255,15 +218,6 @@ export function MonthlyBarChart({
                         margin={{ top: 8, right: 8, bottom: 8, left: 8 }}
                         accessibilityLayer={false}
                     >
-                        <defs>
-                            {series.map((item) => (
-                                <SeriesPattern
-                                    key={item.key}
-                                    id={patternId(id, item.key)}
-                                    seriesKey={item.key}
-                                />
-                            ))}
-                        </defs>
                         <XAxis
                             dataKey="label"
                             interval={0}
@@ -285,7 +239,7 @@ export function MonthlyBarChart({
                                 dataKey={item.key}
                                 name={item.label}
                                 stackId="total"
-                                fill={`url(#${patternId(id, item.key)})`}
+                                fill={seriesColor(item.key)}
                                 // Separation border in the card surface color.
                                 stroke="var(--card)"
                                 strokeWidth={1}
