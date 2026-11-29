@@ -7,6 +7,11 @@ cd "$(dirname "$0")"
 export HOST_UID="$(id -u)"
 export HOST_GID="$(id -g)"
 
+# podman exec needs the container's oom_score_adj to be >= this session's
+# (an unprivileged process cannot lower it). Use max(session value, 200).
+session_oom="$(cat /proc/$$/oom_score_adj)"
+export OOM_SCORE_ADJ="$(( session_oom > 200 ? session_oom : 200 ))"
+
 compose() {
     podman compose -f compose.dev.yaml "$@"
 }
@@ -14,6 +19,27 @@ compose() {
 usage() {
     echo "Usage: ./dev {up|down|logs|shell|artisan|composer|npm|psql} [args...]" >&2
     exit 1
+}
+
+# Print the ID of the running container for a service, or fail with a hint.
+running_container() {
+    local service="$1" id
+    id="$(compose ps -q "$service" 2>/dev/null | head -n 1)"
+    if [ -z "$id" ] || [ "$(podman inspect --format '{{.State.Running}}' "$id" 2>/dev/null)" != "true" ]; then
+        echo "Error: el servicio '$service' no está en ejecución. Ejecuta './dev up' primero." >&2
+        exit 1
+    fi
+    echo "$id"
+}
+
+# Allocate a TTY only when both stdin and stdout are terminals (scripts and
+# agents get a plain interactive stream).
+exec_flags() {
+    if [ -t 0 ] && [ -t 1 ]; then
+        echo "-it"
+    else
+        echo "-i"
+    fi
 }
 
 [ $# -ge 1 ] || usage
@@ -24,12 +50,24 @@ case "$cmd" in
     up)       compose build app && compose up -d --build "$@" ;;
     down)     compose down "$@" ;;
     logs)     compose logs -f "$@" ;;
-    # One-off containers (run --rm) instead of exec: on this host, exec into
-    # compose-created containers fails (crun: oom_score_adj permission denied).
-    shell)    compose run --rm app bash "$@" ;;
-    artisan)  compose run --rm app php artisan "$@" ;;
+    shell)
+        id="$(running_container app)"
+        if [ $# -eq 0 ]; then
+            exec podman exec "$(exec_flags)" "$id" bash
+        fi
+        exec podman exec "$(exec_flags)" "$id" "$@"
+        ;;
+    artisan)
+        id="$(running_container app)"
+        exec podman exec "$(exec_flags)" -w /var/www/html "$id" php artisan "$@"
+        ;;
     composer) compose run --rm --no-deps app composer "$@" ;;
     npm)      compose run --rm --no-deps node npm "$@" ;;
-    psql)     compose run --rm --no-deps db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB"' ;;
+    psql)
+        id="$(running_container db)"
+        # Uses the user and database already set in the container environment.
+        exec podman exec "$(exec_flags)" "$id" \
+            sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
+        ;;
     *)        usage ;;
 esac
