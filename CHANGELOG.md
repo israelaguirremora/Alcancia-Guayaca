@@ -13,6 +13,7 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 ### Cambiado
 - 2026-11-28: El contenedor de Vite incluye PHP (se construye sobre la imagen `app`), porque el plugin Wayfinder del starter kit ejecuta `php artisan wayfinder:generate`.
 - 2026-11-28: Registro de usuarios desactivado: se quitó la característica de registro de Fortify, la página de registro y sus enlaces en las pantallas de bienvenida e inicio de sesión.
+- 2026-11-28: Los cuatro servicios de compose tienen `oom_score_adj` (por defecto 200; `./dev` exporta `OOM_SCORE_ADJ` como el mayor entre el valor de la sesión y 200), lo que permite `podman exec`. `./dev shell`, `./dev artisan` y `./dev psql` vuelven a usar `podman exec` sobre el contenedor en ejecución, en lugar de contenedores efímeros (`run --rm`). Si el servicio no está levantado, indican ejecutar `./dev up`.
 
 ### Corregido
 ### Problemas conocidos
