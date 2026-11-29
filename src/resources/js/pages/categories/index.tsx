@@ -185,7 +185,7 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                         {activeChildren.length > 0 && (
                                             <ul
                                                 aria-label={`Subcategorías de ${root.name}`}
-                                                className="mt-3 grid gap-2 border-l-2 border-lavender pl-4"
+                                                className="mt-3 grid gap-2 border-l-2 border-border pl-4"
                                             >
                                                 {activeChildren.map((child) => (
                                                     <li

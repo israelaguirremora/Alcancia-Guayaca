@@ -206,7 +206,7 @@ export function ArchiveCategoryDialog({
                 <FormError message={errors.form} />
 
                 {activeChildren > 0 && (
-                    <div className="rounded-lg border border-peach-strong/40 bg-peach px-3 py-2 text-sm text-peach-strong">
+                    <div className="rounded-lg border border-warning-line bg-warning-subtle px-3 py-2 text-sm text-warning-fg">
                         <strong>Atención:</strong> también se archivarán sus{' '}
                         {activeChildren}{' '}
                         {activeChildren === 1 ? 'subcategoría' : 'subcategorías'}.

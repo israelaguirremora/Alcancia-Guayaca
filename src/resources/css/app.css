@@ -17,50 +17,54 @@
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
 
+    /* Kit tokens */
     --color-background: var(--background);
     --color-foreground: var(--foreground);
-
     --color-card: var(--card);
     --color-card-foreground: var(--card-foreground);
-
     --color-popover: var(--popover);
     --color-popover-foreground: var(--popover-foreground);
-
     --color-primary: var(--primary);
     --color-primary-foreground: var(--primary-foreground);
-
     --color-secondary: var(--secondary);
     --color-secondary-foreground: var(--secondary-foreground);
-
     --color-muted: var(--muted);
     --color-muted-foreground: var(--muted-foreground);
-
     --color-accent: var(--accent);
     --color-accent-foreground: var(--accent-foreground);
-
     --color-destructive: var(--destructive);
     --color-destructive-foreground: var(--destructive-foreground);
-
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
 
-    --color-lavender: var(--lavender);
-    --color-lavender-strong: var(--lavender-strong);
-    --color-mint: var(--mint);
-    --color-mint-strong: var(--mint-strong);
-    --color-rose: var(--rose);
-    --color-rose-strong: var(--rose-strong);
-    --color-sky: var(--sky);
-    --color-sky-strong: var(--sky-strong);
-    --color-peach: var(--peach);
-    --color-peach-strong: var(--peach-strong);
+    /* Semantic tokens (see :root) */
+    --color-surface: var(--surface-default);
+    --color-surface-subtle: var(--surface-subtle);
+    --color-surface-inset: var(--surface-inset);
+    --color-line: var(--border-default);
+    --color-line-muted: var(--border-muted);
+    --color-line-emphasis: var(--border-emphasis);
+    --color-fg: var(--text-default);
+    --color-fg-muted: var(--text-muted);
+    --color-fg-on-emphasis: var(--text-on-emphasis);
 
-    --color-glass: var(--glass);
-    --color-glass-solid: var(--glass-solid);
-    --color-glass-border: var(--glass-border);
-    --color-scrim: var(--scrim);
-    --shadow-glass: var(--glass-shadow);
+    --color-accent-fg: var(--role-accent-fg);
+    --color-accent-subtle: var(--role-accent-subtle);
+    --color-accent-emphasis: var(--role-accent-emphasis);
+    --color-accent-line: var(--role-accent-border);
+    --color-success-fg: var(--role-success-fg);
+    --color-success-subtle: var(--role-success-subtle);
+    --color-success-emphasis: var(--role-success-emphasis);
+    --color-success-line: var(--role-success-border);
+    --color-danger-fg: var(--role-danger-fg);
+    --color-danger-subtle: var(--role-danger-subtle);
+    --color-danger-emphasis: var(--role-danger-emphasis);
+    --color-danger-line: var(--role-danger-border);
+    --color-warning-fg: var(--role-warning-fg);
+    --color-warning-subtle: var(--role-warning-subtle);
+    --color-warning-emphasis: var(--role-warning-emphasis);
+    --color-warning-line: var(--role-warning-border);
 
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
@@ -78,149 +82,130 @@
     --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/*
+ * Alcancía Guayaca palette: the only place where colors are defined.
+ * Source: GitHub Primer, @primer/primitives 11.10.0 (MIT License,
+ * Copyright (c) 2018 GitHub Inc.), files
+ * dist/css/functional/themes/light.css and dist/css/functional/themes/dark.css.
+ * Each semantic token notes the Primer token it comes from. Primer's
+ * "attention" role is called "warning" here.
+ */
 :root {
-    /* Alcancía Guayaca palette: the only place where colors are defined.
-       Pastel tones are for backgrounds; the matching "-strong" tone is the
-       text/icon color to use on top of them (AA contrast). */
-    --background: #f8f7fc;
-    --foreground: #1f1b2e;
-    --card: #ffffff;
-    --card-foreground: #1f1b2e;
-    --popover: #ffffff;
-    --popover-foreground: #1f1b2e;
-    --primary: #5b4b9a;
-    --primary-foreground: #ffffff;
-    --secondary: #eeebf6;
-    --secondary-foreground: #2e2848;
-    --muted: #f0eef6;
-    --muted-foreground: #5f5a72;
-    --accent: #e6e0f8;
-    --accent-foreground: #4a3c8c;
-    --destructive: #9e2449;
-    --destructive-foreground: #9e2449;
-    --border: #ddd8ea;
-    --input: #8c86a0;
-    --ring: #6e5cc4;
+    /* Layout: maximum content width (single place; none = full width). */
+    --content-max-width: none;
 
-    --lavender: #e6e0f8;
-    --lavender-strong: #4a3c8c;
-    --mint: #d5f2e3;
-    --mint-strong: #1e6b47;
-    --rose: #fadbe3;
-    --rose-strong: #9e2449;
-    --sky: #d8ecfa;
-    --sky-strong: #1d5b85;
-    --peach: #fce3cf;
-    --peach-strong: #8a4a12;
+    /* Surfaces */
+    --surface-default: #ffffff; /* bgColor-default */
+    --surface-subtle: #f6f8fa; /* bgColor-muted */
+    --surface-inset: #f6f8fa; /* bgColor-inset */
+    /* Borders */
+    --border-default: #d1d9e0; /* borderColor-default */
+    --border-muted: #d1d9e0b3; /* borderColor-muted */
+    --border-emphasis: #818b98; /* borderColor-emphasis (form controls, 3:1) */
+    /* Text */
+    --text-default: #1f2328; /* fgColor-default */
+    --text-muted: #59636e; /* fgColor-muted */
+    --text-on-emphasis: #ffffff; /* fgColor-onEmphasis */
+    /* Roles: text, subtle background, emphasis background, border */
+    --role-accent-fg: #0969da; /* fgColor-accent */
+    --role-accent-subtle: #ddf4ff; /* bgColor-accent-muted */
+    --role-accent-emphasis: #0969da; /* bgColor-accent-emphasis */
+    --role-accent-border: #54aeff66; /* borderColor-accent-muted */
+    --role-success-fg: #1a7f37; /* fgColor-success */
+    --role-success-subtle: #dafbe1; /* bgColor-success-muted */
+    --role-success-emphasis: #1f883d; /* bgColor-success-emphasis */
+    --role-success-border: #4ac26b66; /* borderColor-success-muted */
+    --role-danger-fg: #d1242f; /* fgColor-danger */
+    --role-danger-subtle: #ffebe9; /* bgColor-danger-muted */
+    --role-danger-emphasis: #cf222e; /* bgColor-danger-emphasis */
+    --role-danger-border: #ff818266; /* borderColor-danger-muted */
+    --role-warning-fg: #9a6700; /* fgColor-attention */
+    --role-warning-subtle: #fff8c5; /* bgColor-attention-muted */
+    --role-warning-emphasis: #9a6700; /* bgColor-attention-emphasis */
+    --role-warning-border: #d4a72c66; /* borderColor-attention-muted */
+    /* Focus */
+    --focus-ring: #0969da; /* focus-outlineColor (borderColor-accent-emphasis) */
+    --overlay: #ffffff; /* overlay-bgColor */
 
-    /* Floating glass menu: translucent enough to keep AA over any backdrop. */
-    --glass: rgb(255 255 255 / 0.85);
-    --glass-solid: #ffffff;
-    --glass-border: rgb(91 75 154 / 0.18);
-    --glass-shadow: 0 18px 50px -12px rgb(31 27 46 / 0.28);
-    --scrim: rgb(31 27 46 / 0.18);
+    /* Kit tokens mapped to the semantic palette */
+    --background: var(--surface-default);
+    --foreground: var(--text-default);
+    --card: var(--surface-default);
+    --card-foreground: var(--text-default);
+    --popover: var(--overlay);
+    --popover-foreground: var(--text-default);
+    --primary: var(--role-accent-emphasis);
+    --primary-foreground: var(--text-on-emphasis);
+    --secondary: var(--surface-subtle);
+    --secondary-foreground: var(--text-default);
+    --muted: var(--surface-subtle);
+    --muted-foreground: var(--text-muted);
+    --accent: var(--surface-subtle);
+    --accent-foreground: var(--text-default);
+    --destructive: var(--role-danger-emphasis);
+    --destructive-foreground: var(--role-danger-fg);
+    --border: var(--border-default);
+    --input: var(--border-emphasis);
+    --ring: var(--focus-ring);
 
-    --chart-1: #6e5cc4;
-    --chart-2: #2e8a5f;
-    --chart-3: #c2456b;
-    --chart-4: #2f7bb0;
-    --chart-5: #b4651f;
+    --chart-1: var(--role-accent-fg);
+    --chart-2: var(--role-success-fg);
+    --chart-3: var(--role-danger-fg);
+    --chart-4: var(--role-warning-fg);
+    --chart-5: var(--text-muted);
     --radius: 0.75rem;
-    --sidebar: #f3f1fa;
-    --sidebar-foreground: #1f1b2e;
-    --sidebar-primary: #5b4b9a;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #e6e0f8;
-    --sidebar-accent-foreground: #4a3c8c;
-    --sidebar-border: #ddd8ea;
-    --sidebar-ring: #6e5cc4;
+
+    --sidebar: var(--surface-subtle);
+    --sidebar-foreground: var(--text-default);
+    --sidebar-primary: var(--role-accent-emphasis);
+    --sidebar-primary-foreground: var(--text-on-emphasis);
+    --sidebar-accent: var(--role-accent-subtle);
+    --sidebar-accent-foreground: var(--role-accent-fg);
+    --sidebar-border: var(--border-default);
+    --sidebar-ring: var(--focus-ring);
 }
 
 .dark {
-    --background: #15131d;
-    --foreground: #eceaf4;
-    --card: #1e1b29;
-    --card-foreground: #eceaf4;
-    --popover: #1e1b29;
-    --popover-foreground: #eceaf4;
-    --primary: #b9a9f2;
-    --primary-foreground: #1b1530;
-    --secondary: #2a2638;
-    --secondary-foreground: #eceaf4;
-    --muted: #262233;
-    --muted-foreground: #aba6be;
-    --accent: #2e2747;
-    --accent-foreground: #cfc4fa;
-    --destructive: #a3324f;
-    --destructive-foreground: #f4b3c6;
-    --border: #34304a;
-    --input: #77718e;
-    --ring: #a898ee;
-
-    --lavender: #2e2747;
-    --lavender-strong: #cfc4fa;
-    --mint: #1c3a2d;
-    --mint-strong: #9fe3c1;
-    --rose: #432231;
-    --rose-strong: #f4b3c6;
-    --sky: #1b3346;
-    --sky-strong: #a9d4f5;
-    --peach: #45301f;
-    --peach-strong: #f6c9a3;
-
-    --glass: rgb(30 27 41 / 0.88);
-    --glass-solid: #1e1b29;
-    --glass-border: rgb(207 196 250 / 0.16);
-    --glass-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.6);
-    --scrim: rgb(0 0 0 / 0.35);
-
-    --chart-1: #b9a9f2;
-    --chart-2: #9fe3c1;
-    --chart-3: #f4b3c6;
-    --chart-4: #a9d4f5;
-    --chart-5: #f6c9a3;
-    --sidebar: #1a1724;
-    --sidebar-foreground: #eceaf4;
-    --sidebar-primary: #b9a9f2;
-    --sidebar-primary-foreground: #1b1530;
-    --sidebar-accent: #2e2747;
-    --sidebar-accent-foreground: #cfc4fa;
-    --sidebar-border: #34304a;
-    --sidebar-ring: #a898ee;
+    /* Surfaces */
+    --surface-default: #0d1117; /* bgColor-default */
+    --surface-subtle: #151b23; /* bgColor-muted */
+    --surface-inset: #010409; /* bgColor-inset */
+    /* Borders */
+    --border-default: #3d444d; /* borderColor-default */
+    --border-muted: #3d444db3; /* borderColor-muted */
+    --border-emphasis: #656c76; /* borderColor-emphasis (form controls, 3:1) */
+    /* Text */
+    --text-default: #f0f6fc; /* fgColor-default */
+    --text-muted: #9198a1; /* fgColor-muted */
+    --text-on-emphasis: #ffffff; /* fgColor-onEmphasis */
+    /* Roles */
+    --role-accent-fg: #4493f8; /* fgColor-accent */
+    --role-accent-subtle: #388bfd1a; /* bgColor-accent-muted */
+    --role-accent-emphasis: #1f6feb; /* bgColor-accent-emphasis */
+    --role-accent-border: #388bfd66; /* borderColor-accent-muted */
+    --role-success-fg: #3fb950; /* fgColor-success */
+    --role-success-subtle: #2ea04326; /* bgColor-success-muted */
+    --role-success-emphasis: #238636; /* bgColor-success-emphasis */
+    --role-success-border: #2ea04366; /* borderColor-success-muted */
+    --role-danger-fg: #f85149; /* fgColor-danger */
+    --role-danger-subtle: #f851491a; /* bgColor-danger-muted */
+    --role-danger-emphasis: #da3633; /* bgColor-danger-emphasis */
+    --role-danger-border: #f8514966; /* borderColor-danger-muted */
+    --role-warning-fg: #d29922; /* fgColor-attention */
+    --role-warning-subtle: #bb800926; /* bgColor-attention-muted */
+    --role-warning-emphasis: #9e6a03; /* bgColor-attention-emphasis */
+    --role-warning-border: #bb800966; /* borderColor-attention-muted */
+    /* Focus */
+    --focus-ring: #1f6feb; /* focus-outlineColor (borderColor-accent-emphasis) */
+    --overlay: #010409; /* overlay-bgColor */
 }
 
 @layer base {
     * {
-        @apply border-border outline-ring/50;
+        @apply border-border outline-ring;
     }
 
     body {
         @apply bg-background text-foreground;
     }
 }
-
-@layer components {
-    /* Floating glass menu. The translucent --glass background alone keeps AA
-       contrast; blur is decorative. Solid fallback when transparency is
-       reduced or backdrop-filter is not supported. */
-    .glass-panel {
-        background-color: var(--glass-solid);
-    }
-
-    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-        .glass-panel {
-            background-color: var(--glass);
-            -webkit-backdrop-filter: blur(18px) saturate(140%);
-            backdrop-filter: blur(18px) saturate(140%);
-        }
-    }
-
-    @media (prefers-reduced-transparency: reduce) {
-        .glass-panel {
-            background-color: var(--glass-solid);
-            -webkit-backdrop-filter: none;
-            backdrop-filter: none;
-        }
-    }
-}
-

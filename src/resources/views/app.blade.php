@@ -23,11 +23,11 @@
              Must mirror --background in resources/css/app.css. --}}
         <style>
             html {
-                background-color: #f8f7fc;
+                background-color: #ffffff;
             }
 
             html.dark {
-                background-color: #15131d;
+                background-color: #0d1117;
             }
         </style>
 

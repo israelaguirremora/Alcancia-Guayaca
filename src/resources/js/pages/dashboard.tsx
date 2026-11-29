@@ -6,7 +6,7 @@ export default function Dashboard() {
         <>
             <Head title="General" />
             <section className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card px-6 py-12 text-center">
-                <span className="flex size-12 items-center justify-center rounded-full bg-lavender text-lavender-strong">
+                <span className="flex size-12 items-center justify-center rounded-full bg-accent-subtle text-accent-fg">
                     <LayoutDashboard className="size-6" aria-hidden="true" />
                 </span>
                 <h2 className="text-lg font-semibold">Panel general</h2>
