@@ -1,5 +1,14 @@
 <?php
 
+use App\Finance\AccountService;
+use App\Finance\AccountType;
+use App\Finance\BalanceService;
+use App\Finance\CategoryKind;
+use App\Finance\CategoryService;
+use App\Finance\Money;
+use App\Models\Account;
+use App\Models\Category;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +56,40 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/*
+| Finance helpers (feature tests run against alcancia_guayaca_test).
+*/
+
+function freezeGuayaquil(string $dateTime): void
+{
+    test()->travelTo(CarbonImmutable::parse($dateTime, 'America/Guayaquil'));
+}
+
+function makeAccount(string $name = 'Banco', AccountType $type = AccountType::Savings, string $opening = '0'): Account
+{
+    return app(AccountService::class)->create($name, $type, Money::parseSigned($opening));
+}
+
+function makeCard(string $name = 'Tarjeta', string $debt = '0', int $cutoffDay = 15, int $paymentDueDay = 5, int $alertDaysBefore = 5): Account
+{
+    return app(AccountService::class)->create(
+        $name, AccountType::CreditCard, Money::parse($debt), null, $cutoffDay, $paymentDueDay, $alertDaysBefore,
+    );
+}
+
+function makeCategory(string $name, CategoryKind $kind): Category
+{
+    return app(CategoryService::class)->create($name, $kind);
+}
+
+function balanceOf(Account $account): int
+{
+    return app(BalanceService::class)->balanceCents($account);
+}
+
+function money(string $amount): Money
+{
+    return Money::parse($amount);
 }
