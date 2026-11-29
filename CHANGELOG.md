@@ -30,11 +30,18 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-28: `DatabaseSeeder` ya no crea el usuario de prueba del kit; solo carga el catálogo de categorías.
 - 2026-11-29: La barra lateral del kit se reemplazó por una cabecera mínima con el botón "Menú" y el título de la página; los Ajustes del kit funcionan dentro del nuevo diseño.
 - 2026-11-29: `/` redirige al panel General si hay sesión y al inicio de sesión si no la hay; la página de bienvenida de Laravel ya no se muestra.
+- 2026-11-29: Navegación con una barra lateral fija a la izquierda (la del kit), contraíble a iconos y con el estado conservado entre recargas (cookie `sidebar_state` y prop compartida `sidebarOpen`), con el icono de alcancía y el nombre "Alcancía Guayaca" arriba, y el control "Contraer menú" / "Expandir menú". En pantallas estrechas pasa a un cajón que se abre con el botón "Menú".
+- 2026-11-29: El contenido usa todo el ancho disponible (tope configurable en una sola variable CSS, sin tope por defecto); cuentas, tarjetas y categorías se muestran como tarjetas en una cuadrícula responsiva.
+- 2026-11-29: Nueva paleta basada en GitHub Primer (`@primer/primitives` 11.10.0, licencia MIT verificada), con tokens semánticos en claro y oscuro: acento azul para botones primarios, dinero disponible e información; verde para ingresos y lo positivo; rojo para gastos, deuda y acciones destructivas; amarillo para avisos. Se retiró la paleta pastel.
+- 2026-11-29: Se retiró el menú flotante de cristal y sus estilos.
 
 ### Corregido
 - 2026-11-28: `podman exec` fallaba en los contenedores creados por `podman compose` (`crun: write to /proc/self/oom_score_adj: Permission denied`) porque un proceso sin privilegios no puede bajar su `oom_score_adj` y los contenedores se creaban con un valor menor que el de la sesión. Se resolvió fijando `oom_score_adj` en los servicios de compose (`OOM_SCORE_ADJ`, exportado por `./dev`); `./dev shell`, `./dev artisan` y `./dev psql` dejaron de usar contenedores efímeros (`run --rm`) y volvieron a `podman exec`.
+- 2026-11-29: Textos en inglés de los componentes del kit que usa la interfaz traducidos al español (botón de cerrar de diálogos y cajón, título oculto del cajón de navegación, control de la barra lateral y etiquetas de las notificaciones).
+- 2026-11-29: Los anillos de foco de botones, campos y casillas se ven con opacidad completa y con contraste mínimo de 3:1 en claro y en oscuro.
+- 2026-11-29: Los colores fijos de los componentes editados (mensaje de error de campo, texto del botón destructivo y fondo detrás de diálogos y cajón) usan los tokens semánticos.
 ### Problemas conocidos
 - 2026-11-28: Las pantallas del kit (inicio de sesión, ajustes) siguen en inglés hasta un prompt de traducción posterior.
 - 2026-11-29: Las pantallas de Ajustes siguen en inglés y con el estilo del kit hasta un prompt de traducción.
 - 2026-11-29: El saldo inicial de una cuenta no se puede editar todavía.
-- 2026-11-29: Quedan componentes de barra lateral del kit sin uso.
+- 2026-11-29: La barra lateral, el cajón y los tooltips del kit ahora se usan; quedan sin uso los componentes antiguos de navegación del kit (barra lateral original, cabecera, menú de usuario, migas de pan, logo) y otros componentes de interfaz que la aplicación no emplea.
