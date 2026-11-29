@@ -25,6 +25,10 @@
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="pgsql" force="true"/>
         <env name="DB_DATABASE" value="alcancia_guayaca_test" force="true"/>
+        <!-- Laravel reads $_SERVER before $_ENV, and compose injects DB_* into the
+             container environment: <env force> alone does not override it. -->
+        <server name="DB_CONNECTION" value="pgsql"/>
+        <server name="DB_DATABASE" value="alcancia_guayaca_test"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
