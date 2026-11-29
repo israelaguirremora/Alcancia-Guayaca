@@ -65,6 +65,27 @@ class CardBillingService
     }
 
     /**
+     * Scheduled rule not yet in force on $today (effective from a later date), or null.
+     */
+    public function pendingRule(Account $card, DateTimeInterface|string|null $today = null): ?CardBillingRule
+    {
+        $today = $today === null ? FinanceClock::today() : FinanceClock::toDate($today);
+
+        return $card->billingRules()
+            ->whereDate('effective_from', '>', $today->toDateString())
+            ->orderBy('effective_from')
+            ->first();
+    }
+
+    /**
+     * Date from which a change scheduled today would apply: first day of next month.
+     */
+    public function nextChangeEffectiveFrom(): CarbonImmutable
+    {
+        return FinanceClock::today()->startOfMonth()->addMonthNoOverflow();
+    }
+
+    /**
      * First payment due date on or after $today, using for each month the
      * rule in force on its first day. A due day beyond the month's length is
      * moved to the month's last day. Null when there is no rule.
