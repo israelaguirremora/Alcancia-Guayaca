@@ -23,6 +23,12 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 - Las categorías y tipos de cuenta precargados son genéricos, no personales; el seeder es idempotente.
 - App de un solo usuario: las tablas de dominio no llevan user_id.
 - La interfaz nueva está en español; las pantallas del kit siguen en inglés hasta un prompt de traducción posterior.
+- Interfaz: navegación mediante un botón "Menú" que abre un panel flotante de cristal (clic, no hover), con accesibilidad obligatoria (aria, Esc, foco, contraste AA, alternativa sólida con prefers-reduced-transparency y sin backdrop-filter, respeto a prefers-reduced-motion).
+- Tema: claro y oscuro sincronizados con el navegador (por defecto "sistema"; sin preferencia, claro). Paleta pastel definida solo mediante variables CSS en un único lugar. El texto no usa colores pastel sobre fondo claro y el significado nunca depende solo del color.
+- El servidor envía los montos y las fechas ya formateados; el frontend no formatea ni interpreta dinero. Los campos de monto son texto y se validan en el servidor con Money.
+- URLs en español (/cuentas, /categorias), nombres de ruta y código en inglés.
+- Sin dependencias nuevas sin acordarlo; ante un componente faltante, usar elementos nativos o componentes simples propios.
+- Las acciones destructivas (archivar) piden confirmación y explican su efecto.
 
 ## Reglas de metodología
 1. Git: PROHIBIDO `git stash`, `git rebase` y `git push`. Solo se permite `git commit`, con commits separados por tema y staging selectivo (solo los archivos del tema). Tampoco se usan comandos destructivos: `reset --hard`, `clean -f`, `checkout --`, `restore` para descartar cambios, `commit --amend`, `branch -D` ni opciones de fuerza. No se modifican remotos ni ramas.
