@@ -8,6 +8,15 @@ x-shared-label: &shared-label
   security_opt:
     - label=level:s0:c401,c402
 
+# Database settings for Laravel, taken from the root .env file.
+x-db-env: &db-env
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_DATABASE: ${POSTGRES_DB}
+  DB_USERNAME: ${POSTGRES_USER}
+  DB_PASSWORD: ${POSTGRES_PASSWORD}
+
 services:
   nginx:
     image: docker.io/library/nginx:1.30-alpine
@@ -30,13 +39,7 @@ services:
     user: "${HOST_UID}:${HOST_GID}"
     depends_on:
       - db
-    environment:
-      DB_CONNECTION: pgsql
-      DB_HOST: db
-      DB_PORT: "5432"
-      DB_DATABASE: ${POSTGRES_DB}
-      DB_USERNAME: ${POSTGRES_USER}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    environment: *db-env
     volumes:
       - ./src:/var/www/html:Z
 
@@ -57,7 +60,14 @@ services:
     <<: *shared-label
     userns_mode: keep-id
     user: "${HOST_UID}:${HOST_GID}"
-    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    depends_on:
+      - app
+    environment:
+      <<: *db-env
+      # laravel-vite-plugin's container mode: listen on 0.0.0.0:5173 (strict)
+      # and advertise http://localhost:5173 in public/hot for the host browser.
+      LARAVEL_SAIL: "1"
+    command: ["npm", "run", "dev"]
     ports:
       - "127.0.0.1:5173:5173"
     volumes:

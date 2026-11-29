@@ -21,7 +21,7 @@ cmd="$1"
 shift
 
 case "$cmd" in
-    up)       compose up -d --build "$@" ;;
+    up)       compose build app && compose up -d --build "$@" ;;
     down)     compose down "$@" ;;
     logs)     compose logs -f "$@" ;;
     shell)    compose exec app bash "$@" ;;
