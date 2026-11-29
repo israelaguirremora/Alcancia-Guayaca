@@ -8,6 +8,12 @@ x-shared-label: &shared-label
   security_opt:
     - label=level:s0:c401,c402
 
+# An unprivileged process cannot lower its oom_score_adj, so `podman exec`
+# fails unless the container's value is >= that of the calling session.
+# ./dev exports OOM_SCORE_ADJ as max(session value, 200).
+x-oom: &oom
+  oom_score_adj: ${OOM_SCORE_ADJ:-200}
+
 # Database settings for Laravel, taken from the root .env file.
 x-db-env: &db-env
   DB_CONNECTION: pgsql
@@ -20,7 +26,7 @@ x-db-env: &db-env
 services:
   nginx:
     image: docker.io/library/nginx:1.30-alpine
-    <<: *shared-label
+    <<: [*shared-label, *oom]
     depends_on:
       - app
     ports:
@@ -34,7 +40,7 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
     image: localhost/alcancia-guayaca-app:dev
-    <<: *shared-label
+    <<: [*shared-label, *oom]
     userns_mode: keep-id
     user: "${HOST_UID}:${HOST_GID}"
     depends_on:
@@ -45,6 +51,7 @@ services:
 
   db:
     image: docker.io/library/postgres:18
+    <<: *oom
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -57,7 +64,7 @@ services:
       context: .
       dockerfile: docker/node/Dockerfile
     image: localhost/alcancia-guayaca-node:dev
-    <<: *shared-label
+    <<: [*shared-label, *oom]
     userns_mode: keep-id
     user: "${HOST_UID}:${HOST_GID}"
     depends_on:
