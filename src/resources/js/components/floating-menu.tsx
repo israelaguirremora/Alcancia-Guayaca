@@ -14,6 +14,7 @@ import { useCurrentUrl } from '@/hooks/use-current-url';
 import { cn } from '@/lib/utils';
 import { dashboard, logout } from '@/routes';
 import { index as accountsIndex } from '@/routes/accounts';
+import { index as categoriesIndex } from '@/routes/categories';
 import { edit as editProfile } from '@/routes/profile';
 
 type MenuItem = {
@@ -25,7 +26,7 @@ type MenuItem = {
 const items: MenuItem[] = [
     { title: 'General', href: dashboard(), icon: LayoutDashboard },
     { title: 'Cuentas y tarjetas', href: accountsIndex(), icon: WalletCards },
-    { title: 'Categorías', href: '/categorias', icon: Tags },
+    { title: 'Categorías', href: categoriesIndex(), icon: Tags },
 ];
 
 const itemClass =
