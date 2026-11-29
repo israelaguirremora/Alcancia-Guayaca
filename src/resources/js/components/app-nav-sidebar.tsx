@@ -80,7 +80,6 @@ function SidebarToggleButton({
                     type="button"
                     onClick={onToggle}
                     aria-label={label}
-                    aria-expanded={!collapsed}
                     aria-controls={APP_SIDEBAR_ID}
                     aria-keyshortcuts={shortcutAria}
                     className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring motion-safe:transition-colors"
