@@ -1,0 +1,45 @@
+<?php
+
+use App\Finance\AccountService;
+use App\Finance\AccountType;
+use App\Finance\BalanceService;
+use App\Finance\FinanceException;
+use App\Finance\Money;
+
+beforeEach(function () {
+    freezeGuayaquil('2026-11-15 12:00');
+});
+
+it('stores a card opening debt as a negative balance and reports it as debt', function () {
+    $card = makeCard('Visa', '350.40');
+
+    expect($card->opening_balance_cents)->toBe(-35040)
+        ->and($card->counts_as_available)->toBeFalse()
+        ->and(app(BalanceService::class)->debtCents($card))->toBe(35040);
+});
+
+it('uses the type default for counts_as_available', function () {
+    expect(makeAccount('Efectivo', AccountType::Cash)->counts_as_available)->toBeTrue()
+        ->and(makeAccount('Fondo', AccountType::Investment)->counts_as_available)->toBeFalse();
+});
+
+it('never lets a card count as available money', function () {
+    $card = makeCard();
+
+    expect(fn () => app(AccountService::class)->setCountsAsAvailable($card, true))
+        ->toThrow(FinanceException::class);
+});
+
+it('requires the billing calendar for a card', function () {
+    expect(fn () => app(AccountService::class)->create('Visa', AccountType::CreditCard, Money::parse('0')))
+        ->toThrow(FinanceException::class, 'requiere día de corte');
+});
+
+it('rejects changing the account type', function () {
+    $account = makeAccount('Banco', AccountType::Savings);
+
+    expect(fn () => $account->update(['type' => AccountType::Checking]))
+        ->toThrow(FinanceException::class, 'no se puede cambiar');
+
+    expect($account->fresh()->type)->toBe(AccountType::Savings);
+});
