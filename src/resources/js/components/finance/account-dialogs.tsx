@@ -1,0 +1,412 @@
+import { useForm } from '@inertiajs/react';
+import type { FormEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+    CheckboxField,
+    describedBy,
+    Field,
+    FormError,
+    formErrors,
+    NativeSelect,
+} from '@/components/finance/form-fields';
+import { archive, store, update } from '@/routes/accounts';
+import type { AccountRow, AccountTypeOption } from '@/types/finance';
+
+const CARD = 'credit_card';
+
+type DialogProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+};
+
+type BillingFields = {
+    cutoff_day: string;
+    payment_due_day: string;
+    alert_days_before: string;
+};
+
+function BillingInputs({
+    data,
+    errors,
+    setData,
+}: {
+    data: BillingFields;
+    errors: Record<string, string | undefined>;
+    setData: (key: keyof BillingFields, value: string) => void;
+}) {
+    const fields: { key: keyof BillingFields; label: string; min: number; max: number }[] = [
+        { key: 'cutoff_day', label: 'Día de corte', min: 1, max: 31 },
+        { key: 'payment_due_day', label: 'Día límite de pago', min: 1, max: 31 },
+        { key: 'alert_days_before', label: 'Avisar N días antes', min: 0, max: 30 },
+    ];
+
+    return (
+        <div className="grid gap-4 sm:grid-cols-3">
+            {fields.map((field) => (
+                <Field
+                    key={field.key}
+                    id={`account-${field.key}`}
+                    label={field.label}
+                    error={errors[field.key]}
+                >
+                    <Input
+                        id={`account-${field.key}`}
+                        type="number"
+                        inputMode="numeric"
+                        min={field.min}
+                        max={field.max}
+                        className="h-10"
+                        value={data[field.key]}
+                        onChange={(event) => setData(field.key, event.target.value)}
+                        {...describedBy(`account-${field.key}`, errors[field.key])}
+                    />
+                </Field>
+            ))}
+        </div>
+    );
+}
+
+export function CreateAccountDialog({
+    open,
+    onOpenChange,
+    accountTypes,
+}: DialogProps & { accountTypes: AccountTypeOption[] }) {
+    const defaultType = accountTypes[0];
+    const form = useForm({
+        name: '',
+        type: defaultType.value,
+        opening_balance: '',
+        counts_as_available: defaultType.counts_as_available_default,
+        cutoff_day: '',
+        payment_due_day: '',
+        alert_days_before: '5',
+    });
+    const errors = formErrors(form.errors);
+    const isCard = form.data.type === CARD;
+
+    const changeType = (value: string) => {
+        const option = accountTypes.find((type) => type.value === value);
+        form.setData((data) => ({
+            ...data,
+            type: value,
+            counts_as_available: option?.counts_as_available_default ?? true,
+        }));
+    };
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.transform((data) =>
+            data.type === CARD
+                ? {
+                      name: data.name,
+                      type: data.type,
+                      opening_balance: data.opening_balance,
+                      cutoff_day: data.cutoff_day,
+                      payment_due_day: data.payment_due_day,
+                      alert_days_before: data.alert_days_before,
+                  }
+                : {
+                      name: data.name,
+                      type: data.type,
+                      opening_balance: data.opening_balance,
+                      counts_as_available: data.counts_as_available,
+                  },
+        );
+        form.post(store.url(), {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset();
+                onOpenChange(false);
+            },
+        });
+    };
+
+    const close = (value: boolean) => {
+        if (!value) {
+            form.reset();
+            form.clearErrors();
+        }
+        onOpenChange(value);
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={close}>
+            <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>Nueva cuenta</DialogTitle>
+                    <DialogDescription>
+                        Registra una cuenta, efectivo, inversión o tarjeta de
+                        crédito.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={submit} className="grid gap-4" noValidate>
+                    <FormError message={errors.form} />
+
+                    <Field id="account-name" label="Nombre" error={errors.name}>
+                        <Input
+                            id="account-name"
+                            className="h-10"
+                            autoComplete="off"
+                            maxLength={100}
+                            value={form.data.name}
+                            onChange={(event) => form.setData('name', event.target.value)}
+                            {...describedBy('account-name', errors.name)}
+                        />
+                    </Field>
+
+                    <Field id="account-type" label="Tipo" error={errors.type}>
+                        <NativeSelect
+                            id="account-type"
+                            value={form.data.type}
+                            onChange={(event) => changeType(event.target.value)}
+                            {...describedBy('account-type', errors.type)}
+                        >
+                            {accountTypes.map((type) => (
+                                <option key={type.value} value={type.value}>
+                                    {type.label}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                    </Field>
+
+                    <Field
+                        id="account-opening"
+                        label={isCard ? 'Deuda inicial' : 'Saldo inicial'}
+                        error={errors.opening_balance}
+                        hint={
+                            isCard
+                                ? 'Lo que debes hoy en la tarjeta. No admite valores negativos.'
+                                : 'Usa punto o coma para los decimales, sin separador de miles. Puede ser negativo.'
+                        }
+                    >
+                        <Input
+                            id="account-opening"
+                            type="text"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            className="h-10"
+                            placeholder="0.00"
+                            value={form.data.opening_balance}
+                            onChange={(event) => form.setData('opening_balance', event.target.value)}
+                            {...describedBy('account-opening', errors.opening_balance, true)}
+                        />
+                    </Field>
+
+                    <CheckboxField
+                        id="account-available"
+                        label="Cuenta para el dinero disponible"
+                        checked={isCard ? false : form.data.counts_as_available}
+                        disabled={isCard}
+                        onChange={(checked) => form.setData('counts_as_available', checked)}
+                        error={errors.counts_as_available}
+                        hint={isCard ? 'Una tarjeta de crédito nunca cuenta como dinero disponible.' : undefined}
+                    />
+
+                    {isCard && (
+                        <fieldset className="grid gap-3 rounded-xl border border-border p-4">
+                            <legend className="px-1 text-sm font-semibold">
+                                Calendario de la tarjeta
+                            </legend>
+                            <BillingInputs
+                                data={form.data}
+                                errors={errors}
+                                setData={(key, value) => form.setData(key, value)}
+                            />
+                            <p className="text-sm text-muted-foreground">
+                                Los cambios futuros regirán desde el mes
+                                siguiente.
+                            </p>
+                        </fieldset>
+                    )}
+
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => close(false)}>
+                            Cancelar
+                        </Button>
+                        <Button type="submit" disabled={form.processing}>
+                            Crear cuenta
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+export function EditAccountDialog({
+    open,
+    onOpenChange,
+    account,
+    nextChangeEffectiveLabel,
+}: DialogProps & { account: AccountRow; nextChangeEffectiveLabel: string }) {
+    const card = account.card;
+    const rule = card?.pending_rule ?? card?.current_rule ?? null;
+    const form = useForm({
+        name: account.name,
+        counts_as_available: account.counts_as_available,
+        cutoff_day: rule ? String(rule.cutoff_day) : '',
+        payment_due_day: rule ? String(rule.payment_due_day) : '',
+        alert_days_before: rule ? String(rule.alert_days_before) : '5',
+    });
+    const errors = formErrors(form.errors);
+    const billingChanged =
+        card !== null &&
+        rule !== null &&
+        (form.data.cutoff_day !== String(rule.cutoff_day) ||
+            form.data.payment_due_day !== String(rule.payment_due_day) ||
+            form.data.alert_days_before !== String(rule.alert_days_before));
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.transform((data) =>
+            account.is_credit_card
+                ? {
+                      name: data.name,
+                      cutoff_day: data.cutoff_day,
+                      payment_due_day: data.payment_due_day,
+                      alert_days_before: data.alert_days_before,
+                  }
+                : { name: data.name, counts_as_available: data.counts_as_available },
+        );
+        form.put(update.url(account.id), {
+            preserveScroll: true,
+            onSuccess: () => onOpenChange(false),
+        });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>Editar cuenta</DialogTitle>
+                    <DialogDescription>
+                        Tipo: <strong>{account.type_label}</strong> (no se puede
+                        cambiar).
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={submit} className="grid gap-4" noValidate>
+                    <FormError message={errors.form} />
+
+                    <Field id="account-edit-name" label="Nombre" error={errors.name}>
+                        <Input
+                            id="account-edit-name"
+                            className="h-10"
+                            autoComplete="off"
+                            maxLength={100}
+                            value={form.data.name}
+                            onChange={(event) => form.setData('name', event.target.value)}
+                            {...describedBy('account-edit-name', errors.name)}
+                        />
+                    </Field>
+
+                    {account.is_credit_card ? (
+                        <fieldset className="grid gap-3 rounded-xl border border-border p-4">
+                            <legend className="px-1 text-sm font-semibold">
+                                Calendario de la tarjeta
+                            </legend>
+                            <BillingInputs
+                                data={form.data}
+                                errors={errors}
+                                setData={(key, value) => form.setData(key, value)}
+                            />
+                            <p
+                                className="text-sm text-muted-foreground"
+                                aria-live="polite"
+                            >
+                                {billingChanged
+                                    ? `Este cambio regirá desde el ${nextChangeEffectiveLabel}.`
+                                    : `Los cambios regirán desde el ${nextChangeEffectiveLabel}.`}
+                            </p>
+                        </fieldset>
+                    ) : (
+                        <CheckboxField
+                            id="account-edit-available"
+                            label="Cuenta para el dinero disponible"
+                            checked={form.data.counts_as_available}
+                            onChange={(checked) => form.setData('counts_as_available', checked)}
+                            error={errors.counts_as_available}
+                        />
+                    )}
+
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                            Cancelar
+                        </Button>
+                        <Button type="submit" disabled={form.processing}>
+                            Guardar cambios
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+export function ArchiveAccountDialog({
+    open,
+    onOpenChange,
+    account,
+}: DialogProps & { account: AccountRow }) {
+    const form = useForm({});
+    const errors = formErrors(form.errors);
+    const nonZero = account.balance_cents !== 0;
+    const amount = account.card
+        ? `${account.card.debt_label}: ${account.card.debt_formatted}`
+        : `Saldo: ${account.balance_formatted}`;
+
+    const confirm = () => {
+        form.post(archive.url(account.id), {
+            preserveScroll: true,
+            onSuccess: () => onOpenChange(false),
+        });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>¿Archivar «{account.name}»?</DialogTitle>
+                    <DialogDescription>
+                        La cuenta dejará de aparecer al registrar nuevos
+                        movimientos. Su historial se conserva y puedes
+                        desarchivarla cuando quieras.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <FormError message={errors.form} />
+
+                {nonZero && (
+                    <div className="rounded-lg border border-peach-strong/40 bg-peach px-3 py-2 text-sm text-peach-strong">
+                        <strong>Atención:</strong> esta cuenta no está en cero
+                        ({amount}).
+                    </div>
+                )}
+
+                <DialogFooter>
+                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        Cancelar
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="destructive"
+                        disabled={form.processing}
+                        onClick={confirm}
+                    >
+                        Archivar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}

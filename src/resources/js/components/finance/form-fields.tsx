@@ -1,0 +1,135 @@
+import type { ComponentProps, ReactNode } from 'react';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+
+/** Errors returned by the server, including the general "form" error. */
+export function formErrors(errors: object): Record<string, string | undefined> {
+    return errors as Record<string, string | undefined>;
+}
+
+export function FieldError({ id, message }: { id: string; message?: string }) {
+    if (!message) {
+        return null;
+    }
+
+    return (
+        <p id={id} className="text-sm text-destructive-foreground">
+            {message}
+        </p>
+    );
+}
+
+/** General form error (key "form"), announced to screen readers. */
+export function FormError({ message }: { message?: string }) {
+    if (!message) {
+        return null;
+    }
+
+    return (
+        <div
+            role="alert"
+            className="rounded-lg border border-rose-strong/40 bg-rose px-3 py-2 text-sm text-rose-strong"
+        >
+            {message}
+        </div>
+    );
+}
+
+export function Field({
+    id,
+    label,
+    error,
+    hint,
+    children,
+}: {
+    id: string;
+    label: string;
+    error?: string;
+    hint?: ReactNode;
+    children: ReactNode;
+}) {
+    return (
+        <div className="grid gap-1.5">
+            <Label htmlFor={id}>{label}</Label>
+            {children}
+            {hint && (
+                <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+                    {hint}
+                </p>
+            )}
+            <FieldError id={`${id}-error`} message={error} />
+        </div>
+    );
+}
+
+/** aria attributes linking a control with its hint and error. */
+export function describedBy(id: string, error?: string, hint?: boolean) {
+    const ids = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+        .filter(Boolean)
+        .join(' ');
+
+    return {
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': ids || undefined,
+    } as const;
+}
+
+/** Native select styled like the kit's inputs. */
+export function NativeSelect({ className, ...props }: ComponentProps<'select'>) {
+    return (
+        <select
+            className={cn(
+                'flex h-10 w-full rounded-md border border-input bg-card px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive md:text-sm',
+                className,
+            )}
+            {...props}
+        />
+    );
+}
+
+/** Native checkbox with a visible label (keeps form semantics simple). */
+export function CheckboxField({
+    id,
+    label,
+    checked,
+    disabled,
+    onChange,
+    error,
+    hint,
+}: {
+    id: string;
+    label: string;
+    checked: boolean;
+    disabled?: boolean;
+    onChange: (checked: boolean) => void;
+    error?: string;
+    hint?: ReactNode;
+}) {
+    return (
+        <div className="grid gap-1.5">
+            <div className="flex min-h-11 items-center gap-3">
+                <input
+                    id={id}
+                    type="checkbox"
+                    className="size-5 shrink-0 accent-primary disabled:cursor-not-allowed"
+                    checked={checked}
+                    disabled={disabled}
+                    onChange={(event) => onChange(event.target.checked)}
+                    {...describedBy(id, error, Boolean(hint))}
+                />
+                <Label
+                    htmlFor={id}
+                    className={cn(disabled && 'text-muted-foreground')}
+                >
+                    {label}
+                </Label>
+            </div>
+            {hint && (
+                <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+                    {hint}
+                </p>
+            )}
+            <FieldError id={`${id}-error`} message={error} />
+        </div>
+    );
+}
