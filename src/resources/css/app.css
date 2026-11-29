@@ -42,6 +42,7 @@
     --color-surface: var(--surface-default);
     --color-surface-subtle: var(--surface-subtle);
     --color-surface-inset: var(--surface-inset);
+    --color-backdrop: var(--surface-backdrop);
     --color-line: var(--border-default);
     --color-line-muted: var(--border-muted);
     --color-line-emphasis: var(--border-emphasis);
@@ -98,6 +99,7 @@
     --surface-default: #ffffff; /* bgColor-default */
     --surface-subtle: #f6f8fa; /* bgColor-muted */
     --surface-inset: #f6f8fa; /* bgColor-inset */
+    --surface-backdrop: #c8d1da66; /* overlay-backdrop-bgColor (behind modals) */
     /* Borders */
     --border-default: #d1d9e0; /* borderColor-default */
     --border-muted: #d1d9e0b3; /* borderColor-muted */
@@ -170,6 +172,7 @@
     --surface-default: #0d1117; /* bgColor-default */
     --surface-subtle: #151b23; /* bgColor-muted */
     --surface-inset: #010409; /* bgColor-inset */
+    --surface-backdrop: #21283066; /* overlay-backdrop-bgColor (behind modals) */
     /* Borders */
     --border-default: #3d444d; /* borderColor-default */
     --border-muted: #3d444db3; /* borderColor-muted */
