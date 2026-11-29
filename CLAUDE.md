@@ -27,3 +27,5 @@ Código, comentarios y mensajes de commit en inglés. Interfaz de usuario, `CLAU
 
 ## Entorno
 Todo se opera con el script `./dev`. SELinux está en Enforcing: el código se monta con `:Z` solo en la carpeta del proyecto. Los contenedores de PHP y Node corren con el UID/GID del usuario (keep-id). PostgreSQL nunca publica puertos al host.
+
+- `./dev` exporta OOM_SCORE_ADJ para que `podman exec` funcione: el contenedor debe tener un oom_score_adj >= al de la sesión. No reintroducir `run --rm` para shell, artisan ni psql sin consultarlo.
