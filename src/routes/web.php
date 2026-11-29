@@ -27,6 +27,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('categorias/{category}', [CategoryController::class, 'update'])->name('categories.update');
     Route::post('categorias/{category}/archivar', [CategoryController::class, 'archive'])->name('categories.archive');
     Route::post('categorias/{category}/desarchivar', [CategoryController::class, 'unarchive'])->name('categories.unarchive');
+    Route::get('categorias/{category}/borrado', [CategoryController::class, 'deletion'])->name('categories.deletion');
+    Route::delete('categorias/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
 
     Route::get('movimientos', [MovementController::class, 'index'])->name('movements.index');
     Route::post('movimientos', [MovementController::class, 'store'])->name('movements.store');

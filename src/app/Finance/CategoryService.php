@@ -3,6 +3,7 @@
 namespace App\Finance;
 
 use App\Models\Category;
+use App\Models\Transaction;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -11,6 +12,13 @@ use Illuminate\Support\Facades\DB;
  */
 class CategoryService
 {
+    /** Ways out when deleting a category tree that has active movements. */
+    public const DELETE_ARCHIVE = 'archive';
+
+    public const DELETE_REASSIGN = 'reassign';
+
+    public const DELETE_UNCATEGORIZE = 'uncategorize';
+
     public function create(string $name, CategoryKind $kind, ?Category $parent = null): Category
     {
         $name = $this->cleanName($name);
@@ -76,6 +84,103 @@ class CategoryService
         }
 
         return $category;
+    }
+
+    /**
+     * What deleting a category would affect: its children and the active
+     * (not soft deleted) movements of the whole tree.
+     *
+     * @return array{children: int, active_movements: int}
+     */
+    public function deletionSummary(Category $category): array
+    {
+        $ids = $this->treeIds($category);
+
+        return [
+            'children' => count($ids) - 1,
+            'active_movements' => Transaction::whereIn('category_id', $ids)->count(),
+        ];
+    }
+
+    /**
+     * Delete a category for real. A parent is deleted with its children; a
+     * child alone. Soft deleted movements of the tree lose their category.
+     *
+     * When the tree has active movements one way out is required:
+     * - archive: archive instead of deleting (children too);
+     * - reassign: move them to $target (same kind, active, outside the tree), then delete;
+     * - uncategorize: leave them without category, then delete.
+     *
+     * Returns false when the category was archived instead of deleted.
+     */
+    public function delete(Category $category, ?string $resolution = null, ?Category $target = null): bool
+    {
+        return DB::transaction(function () use ($category, $resolution, $target) {
+            $ids = $this->treeIds($category);
+            $active = Transaction::whereIn('category_id', $ids)->count();
+
+            if ($resolution === self::DELETE_ARCHIVE) {
+                $this->archive($category);
+
+                return false;
+            }
+
+            if ($active > 0) {
+                match ($resolution) {
+                    self::DELETE_REASSIGN => $this->reassign($category, $ids, $target),
+                    self::DELETE_UNCATEGORIZE => Transaction::whereIn('category_id', $ids)->update(['category_id' => null]),
+                    default => throw new FinanceException(
+                        "La categoría «{$category->name}» tiene {$active} movimientos activos: elige archivarla, reasignar sus movimientos o dejarlos sin categoría."
+                    ),
+                };
+            }
+
+            Transaction::onlyTrashed()->whereIn('category_id', $ids)->update(['category_id' => null]);
+
+            // Children first: parent_id restricts deleting a parent with children.
+            Category::whereIn('id', $ids)->whereKeyNot($category->id)->delete();
+            $category->delete();
+
+            return true;
+        });
+    }
+
+    /**
+     * @param  list<int>  $ids
+     */
+    private function reassign(Category $category, array $ids, ?Category $target): void
+    {
+        if ($target === null) {
+            throw new FinanceException('Elige la categoría a la que se moverán los movimientos.');
+        }
+
+        if ($target->kind !== $category->kind) {
+            throw new FinanceException("La categoría «{$target->name}» es de otro tipo; elige una de tipo {$category->kind->label()}.");
+        }
+
+        if ($target->isArchived()) {
+            throw new FinanceException("La categoría «{$target->name}» está archivada.");
+        }
+
+        if (in_array($target->id, $ids, true)) {
+            throw new FinanceException('Los movimientos no se pueden mover a una categoría que también se va a borrar.');
+        }
+
+        Transaction::whereIn('category_id', $ids)->update(['category_id' => $target->id]);
+    }
+
+    /**
+     * The category and, for a parent, its children (archived ones included).
+     *
+     * @return list<int>
+     */
+    private function treeIds(Category $category): array
+    {
+        $children = $category->parent_id === null
+            ? $category->children()->pluck('id')->all()
+            : [];
+
+        return [$category->id, ...$children];
     }
 
     private function cleanName(string $name): string
