@@ -75,7 +75,7 @@ function AccountItem({
     const card = account.card;
 
     return (
-        <li className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-start sm:justify-between">
+        <li className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4">
             <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                     <h3 className="truncate font-semibold">{account.name}</h3>
@@ -136,7 +136,7 @@ function AccountItem({
                 )}
             </div>
 
-            <div className="flex shrink-0 gap-2">
+            <div className="flex flex-wrap gap-2">
                 {account.archived ? (
                     <Button
                         type="button"
@@ -195,7 +195,7 @@ function AccountList({
     }
 
     return (
-        <ul className="grid gap-3">
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {items.map((account) => (
                 <AccountItem
                     key={account.id}
@@ -239,7 +239,7 @@ export default function AccountsIndex({
                     </Button>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2">
                     <SummaryCard
                         title="Dinero disponible"
                         amount={totals.available_formatted}

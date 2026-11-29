@@ -53,7 +53,7 @@ function RowActions({
     }
 
     return (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" className="min-h-11" onClick={onRename}>
                 <Pencil aria-hidden="true" />
                 Renombrar
@@ -166,13 +166,13 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                             No hay categorías activas de este tipo.
                         </p>
                     ) : (
-                        <ul className="grid gap-3">
+                        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                             {activeRoots.map((root) => {
                                 const activeChildren = root.children.filter((child) => !child.archived);
 
                                 return (
-                                    <li key={root.id} className="rounded-xl border border-border bg-card p-4">
-                                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <li key={root.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+                                        <div className="flex flex-col gap-3">
                                             <h3 className="font-semibold">{root.name}</h3>
                                             <RowActions
                                                 category={root}
@@ -185,12 +185,12 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                         {activeChildren.length > 0 && (
                                             <ul
                                                 aria-label={`Subcategorías de ${root.name}`}
-                                                className="mt-3 grid gap-2 border-l-2 border-border pl-4"
+                                                className="grid gap-3 border-l-2 border-border pl-4"
                                             >
                                                 {activeChildren.map((child) => (
                                                     <li
                                                         key={child.id}
-                                                        className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                                                        className="flex flex-col gap-2"
                                                     >
                                                         <span>{child.name}</span>
                                                         <RowActions
@@ -215,9 +215,9 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                             <Archive className="size-5" aria-hidden="true" />
                             Archivadas ({archivedRoots.length + archivedChildren.length})
                         </summary>
-                        <div className="grid gap-3 px-4 pb-4">
+                        <div className="grid gap-4 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">
                             {archivedRoots.length + archivedChildren.length === 0 && (
-                                <p className="text-sm text-muted-foreground">
+                                <p className="col-span-full text-sm text-muted-foreground">
                                     No hay categorías archivadas de este tipo.
                                 </p>
                             )}
