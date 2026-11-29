@@ -120,9 +120,10 @@ class DashboardQuery
     }
 
     /**
-     * Next payment due date of every active card, soonest first, with its
-     * current debt (not the statement amount). Cards without a billing rule
-     * go last.
+     * Next payment due date of every active card, with its current debt
+     * (not the statement amount). Cards with debt come first (soonest due
+     * date first), then cards without debt ("Sin pago pendiente"), then cards
+     * without a billing rule.
      *
      * @param  Collection<int, Account>  $accounts
      * @param  array<int, int>  $balances
@@ -141,6 +142,7 @@ class DashboardQuery
                     'account_id' => $card->id,
                     'name' => $card->name,
                     'has_rule' => $due !== null,
+                    'has_debt' => $debt > 0,
                     'due_date' => $due?->toDateString(),
                     'due_label' => $due ? SpanishDate::long($due) : null,
                     'days' => $days,
@@ -152,8 +154,8 @@ class DashboardQuery
             ->values()
             ->all();
 
-        usort($payments, fn (array $a, array $b) => [$a['due_date'] === null, $a['due_date'], $a['name']]
-            <=> [$b['due_date'] === null, $b['due_date'], $b['name']]);
+        usort($payments, fn (array $a, array $b) => [$a['due_date'] === null, ! $a['has_debt'], $a['due_date'], $a['name']]
+            <=> [$b['due_date'] === null, ! $b['has_debt'], $b['due_date'], $b['name']]);
 
         return $payments;
     }

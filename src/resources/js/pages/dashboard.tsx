@@ -18,6 +18,7 @@ type Payment = {
     account_id: number;
     name: string;
     has_rule: boolean;
+    has_debt: boolean;
     due_date: string | null;
     due_label: string | null;
     days: number | null;
@@ -134,7 +135,24 @@ export default function Dashboard({
                                         <p className="font-medium">
                                             {payment.name}
                                         </p>
-                                        {payment.has_rule ? (
+                                        {!payment.has_debt ? (
+                                            <>
+                                                <p className="text-sm">
+                                                    Sin pago pendiente
+                                                </p>
+                                                {payment.debt_label ===
+                                                    'Saldo a favor' && (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        Saldo a favor:{' '}
+                                                        <span className="font-semibold text-foreground tabular-nums">
+                                                            {
+                                                                payment.debt_formatted
+                                                            }
+                                                        </span>
+                                                    </p>
+                                                )}
+                                            </>
+                                        ) : payment.has_rule ? (
                                             <>
                                                 <p className="text-sm">
                                                     {payment.days_label} ·{' '}

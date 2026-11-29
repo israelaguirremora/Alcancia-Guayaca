@@ -114,6 +114,23 @@ it('lists upcoming card payments by date with the current debt', function () {
             ->where('payments.2.due_date', null));
 });
 
+it('marks cards without debt as having no pending payment, after the ones with debt', function () {
+    $bank = makeAccount('Banco', AccountType::Savings, '500');
+    $paid = makeCard('Al día', '30', paymentDueDay: 1); // 2026-12-01, soonest date
+    makeCard('Con deuda', '10', paymentDueDay: 20); // 2026-12-20
+    $this->movements->recordTransfer($bank, $paid, money('45'), '2026-11-20'); // 15.00 in favour
+
+    $this->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('payments.0.name', 'Con deuda')
+            ->where('payments.0.has_debt', true)
+            ->where('payments.1.name', 'Al día')
+            ->where('payments.1.has_debt', false)
+            ->where('payments.1.debt_label', 'Saldo a favor')
+            ->where('payments.1.debt_formatted', '15.00')
+            ->has('alerts', 0));
+});
+
 it('moves a day-31 payment to the last day of a short month', function () {
     freezeGuayaquil('2027-02-10 09:00');
     makeCard('Visa', '10', paymentDueDay: 31);
