@@ -6,10 +6,14 @@ use App\Models\Account;
 use Illuminate\Support\Facades\DB;
 
 /**
- * All account mutations. The type cannot change after creation.
+ * All account mutations. The type cannot change after creation. Among
+ * active accounts the pair (name, type) is unique, ignoring case and
+ * surrounding spaces.
  */
 class AccountService
 {
+    public const DUPLICATE_NAME_MESSAGE = 'Ya existe una cuenta activa con ese nombre y tipo.';
+
     public function __construct(private CardBillingService $billing) {}
 
     /**
@@ -29,6 +33,7 @@ class AccountService
         ?int $alertDaysBefore = null,
     ): Account {
         $name = $this->cleanName($name);
+        $this->ensureUniqueName($name, $type);
 
         if ($type->isCreditCard()) {
             if ($openingBalance->cents < 0) {
@@ -73,7 +78,13 @@ class AccountService
 
     public function rename(Account $account, string $name): Account
     {
-        $account->update(['name' => $this->cleanName($name)]);
+        $name = $this->cleanName($name);
+
+        if (! $account->isArchived()) {
+            $this->ensureUniqueName($name, $account->type, $account->id);
+        }
+
+        $account->update(['name' => $name]);
 
         return $account;
     }
@@ -101,10 +112,32 @@ class AccountService
     public function unarchive(Account $account): Account
     {
         if ($account->isArchived()) {
+            $this->ensureUniqueName($account->name, $account->type, $account->id);
             $account->update(['archived_at' => null]);
         }
 
         return $account;
+    }
+
+    /**
+     * Whether another active account already has this name (case and
+     * surrounding spaces ignored) and type.
+     */
+    public function nameTaken(string $name, AccountType $type, ?int $exceptId = null): bool
+    {
+        return Account::query()
+            ->active()
+            ->where('type', $type->value)
+            ->whereRaw('lower(trim(name)) = lower(?)', [trim($name)])
+            ->when($exceptId !== null, fn ($query) => $query->whereKeyNot($exceptId))
+            ->exists();
+    }
+
+    private function ensureUniqueName(string $name, AccountType $type, ?int $exceptId = null): void
+    {
+        if ($this->nameTaken($name, $type, $exceptId)) {
+            throw new FinanceException(self::DUPLICATE_NAME_MESSAGE);
+        }
     }
 
     private function cleanName(string $name): string

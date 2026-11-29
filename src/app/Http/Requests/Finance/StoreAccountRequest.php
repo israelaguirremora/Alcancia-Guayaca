@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests\Finance;
 
+use App\Finance\AccountService;
 use App\Finance\AccountType;
 use App\Finance\Money;
 use App\Http\Requests\Concerns\SpanishValidationMessages;
 use App\Rules\MoneyAmount;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -26,7 +28,7 @@ class StoreAccountRequest extends FormRequest
         $card = AccountType::CreditCard->value;
 
         return [
-            'name' => ['required', 'string', 'max:100'],
+            'name' => ['required', 'string', 'max:100', $this->uniqueName(...)],
             'type' => ['required', Rule::enum(AccountType::class)],
             // Credit cards: initial debt (no negatives). Other accounts: signed balance.
             'opening_balance' => ['required', new MoneyAmount(signed: ! $this->isCreditCard())],
@@ -70,6 +72,18 @@ class StoreAccountRequest extends FormRequest
         $value = $this->validated('opening_balance');
 
         return $this->isCreditCard() ? Money::parse($value) : Money::parseSigned($value);
+    }
+
+    /**
+     * Active accounts cannot share (name, type).
+     */
+    private function uniqueName(string $attribute, mixed $value, Closure $fail): void
+    {
+        $type = AccountType::tryFrom((string) $this->input('type'));
+
+        if (is_string($value) && $type !== null && app(AccountService::class)->nameTaken($value, $type)) {
+            $fail(AccountService::DUPLICATE_NAME_MESSAGE);
+        }
     }
 
     private function isCreditCard(): bool
