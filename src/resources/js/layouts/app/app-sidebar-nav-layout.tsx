@@ -1,7 +1,12 @@
 import { usePage } from '@inertiajs/react';
-import { Menu } from 'lucide-react';
+import { Menu, Plus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { APP_SIDEBAR_ID, AppNavSidebar } from '@/components/app-nav-sidebar';
+import {
+    MovementDialogProvider,
+    useMovementDialog,
+} from '@/components/movements/movement-dialog';
+import { Button } from '@/components/ui/button';
 import {
     SidebarInset,
     SidebarProvider,
@@ -45,6 +50,23 @@ function MobileMenuButton() {
     );
 }
 
+/** Opens the global movement modal; on narrow screens only the icon shows. */
+function NewMovementButton() {
+    const { openNew } = useMovementDialog();
+
+    return (
+        <Button
+            type="button"
+            className="min-h-11 min-w-11"
+            aria-label="Nuevo movimiento"
+            onClick={openNew}
+        >
+            <Plus aria-hidden="true" />
+            <span className="hidden sm:inline">Nuevo movimiento</span>
+        </Button>
+    );
+}
+
 /**
  * Authenticated layout: fixed sidebar (collapsible to icons, state kept in
  * the kit's sidebar_state cookie / sidebarOpen shared prop), a thin header
@@ -60,20 +82,23 @@ export default function AppSidebarNavLayout({
 
     return (
         <SidebarProvider defaultOpen={sidebarOpen}>
-            <AppNavSidebar />
-            <SidebarInset className="min-w-0">
-                <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4 md:px-6">
-                    <MobileMenuButton />
-                    <h1 className="truncate text-lg font-semibold">
-                        {pageTitle}
-                    </h1>
-                    {/* Reserved for the future "Nuevo movimiento" button (2C). */}
-                    <div className="ml-auto flex items-center gap-2" />
-                </header>
-                <div className="w-full max-w-(--content-max-width) px-4 py-6 md:px-6">
-                    {children}
-                </div>
-            </SidebarInset>
+            <MovementDialogProvider>
+                <AppNavSidebar />
+                <SidebarInset className="min-w-0">
+                    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4 md:px-6">
+                        <MobileMenuButton />
+                        <h1 className="truncate text-lg font-semibold">
+                            {pageTitle}
+                        </h1>
+                        <div className="ml-auto flex items-center gap-2">
+                            <NewMovementButton />
+                        </div>
+                    </header>
+                    <div className="w-full max-w-(--content-max-width) px-4 py-6 md:px-6">
+                        {children}
+                    </div>
+                </SidebarInset>
+            </MovementDialogProvider>
         </SidebarProvider>
     );
 }

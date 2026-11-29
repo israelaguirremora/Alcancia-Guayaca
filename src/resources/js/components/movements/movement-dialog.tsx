@@ -1,0 +1,618 @@
+import { useForm, usePage } from '@inertiajs/react';
+import type {
+    FormEvent,
+    KeyboardEvent as ReactKeyboardEvent,
+    ReactNode,
+    RefObject,
+} from 'react';
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
+import {
+    describedBy,
+    Field,
+    FieldError,
+    FormError,
+    formErrors,
+    NativeSelect,
+} from '@/components/finance/form-fields';
+import { AccountCombobox } from '@/components/movements/account-combobox';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from '@/components/ui/sheet';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { cn } from '@/lib/utils';
+import { store, update } from '@/routes/movements';
+import type {
+    MovementEditValues,
+    MovementFormData,
+    MovementKind,
+    MovementRow,
+} from '@/types/finance';
+
+type Mode = { kind: 'new' } | { kind: 'edit'; row: MovementRow };
+
+type MovementDialogApi = {
+    openNew: () => void;
+    openEdit: (row: MovementRow) => void;
+};
+
+const MovementDialogContext = createContext<MovementDialogApi | null>(null);
+
+/** Opens the global "Nuevo movimiento" modal (new or edit). */
+export function useMovementDialog(): MovementDialogApi {
+    const api = useContext(MovementDialogContext);
+
+    if (!api) {
+        throw new Error(
+            'useMovementDialog must be used inside MovementDialogProvider.',
+        );
+    }
+
+    return api;
+}
+
+/**
+ * Hosts the movement modal once for the whole authenticated layout. Form data
+ * (accounts, categories, today's date) comes from the shared prop movementForm.
+ */
+export function MovementDialogProvider({ children }: { children: ReactNode }) {
+    const formData = usePage().props.movementForm;
+    const [open, setOpen] = useState(false);
+    const [mode, setMode] = useState<Mode>({ kind: 'new' });
+    // A new key per opening resets the form state.
+    const [session, setSession] = useState(0);
+
+    const openNew = useCallback(() => {
+        setMode({ kind: 'new' });
+        setSession((value) => value + 1);
+        setOpen(true);
+    }, []);
+
+    const openEdit = useCallback((row: MovementRow) => {
+        setMode({ kind: 'edit', row });
+        setSession((value) => value + 1);
+        setOpen(true);
+    }, []);
+
+    const api = useMemo(() => ({ openNew, openEdit }), [openNew, openEdit]);
+
+    return (
+        <MovementDialogContext.Provider value={api}>
+            {children}
+            {formData && (
+                <MovementDialog
+                    key={session}
+                    open={open}
+                    onOpenChange={setOpen}
+                    mode={mode}
+                    data={formData}
+                />
+            )}
+        </MovementDialogContext.Provider>
+    );
+}
+
+const TYPES: { value: MovementKind; label: string }[] = [
+    { value: 'expense', label: 'Gasto' },
+    { value: 'income', label: 'Ingreso' },
+    { value: 'transfer', label: 'Transferencia' },
+];
+
+/**
+ * Centered dialog on desktop, bottom sheet on mobile (both Radix dialogs:
+ * focus trap, Esc and focus return). Initial focus goes to the amount.
+ */
+function MovementDialog({
+    open,
+    onOpenChange,
+    mode,
+    data,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    mode: Mode;
+    data: MovementFormData;
+}) {
+    const isMobile = useIsMobile();
+    const amountRef = useRef<HTMLInputElement>(null);
+    const title =
+        mode.kind === 'edit' ? 'Editar movimiento' : 'Nuevo movimiento';
+    const description =
+        mode.kind === 'edit'
+            ? 'Corrige los datos del movimiento.'
+            : 'Registra un gasto, un ingreso o una transferencia.';
+
+    const focusAmount = (event: Event) => {
+        event.preventDefault();
+        amountRef.current?.focus();
+    };
+
+    // While an account list is open, Esc only closes that list.
+    const onEscape = (event: KeyboardEvent) => {
+        if (
+            (event.target as HTMLElement | null)?.closest?.(
+                '[data-combobox-open="true"]',
+            )
+        ) {
+            event.preventDefault();
+        }
+    };
+
+    const form = (
+        <MovementForm
+            mode={mode}
+            data={data}
+            amountRef={amountRef}
+            onDone={() => onOpenChange(false)}
+        />
+    );
+
+    if (isMobile) {
+        return (
+            <Sheet open={open} onOpenChange={onOpenChange}>
+                <SheetContent
+                    side="bottom"
+                    onOpenAutoFocus={focusAmount}
+                    onEscapeKeyDown={onEscape}
+                    className="max-h-[92svh] gap-0 overflow-y-auto rounded-t-xl"
+                >
+                    <SheetHeader>
+                        <SheetTitle>{title}</SheetTitle>
+                        <SheetDescription>{description}</SheetDescription>
+                    </SheetHeader>
+                    <div className="px-4 pb-4">{form}</div>
+                </SheetContent>
+            </Sheet>
+        );
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent
+                onOpenAutoFocus={focusAmount}
+                onEscapeKeyDown={onEscape}
+                className="max-h-[90svh] overflow-y-auto sm:max-w-xl"
+            >
+                <DialogHeader>
+                    <DialogTitle>{title}</DialogTitle>
+                    <DialogDescription>{description}</DialogDescription>
+                </DialogHeader>
+                {form}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+type Values = MovementEditValues;
+
+const FIELD_IDS: Record<string, string> = {
+    amount: 'movement-amount',
+    account_id: 'movement-account',
+    from_account_id: 'movement-from',
+    to_account_id: 'movement-to',
+    category_id: 'movement-category',
+    nature: 'movement-nature-first',
+    occurred_on: 'movement-date',
+    note: 'movement-note',
+};
+
+function MovementForm({
+    mode,
+    data,
+    amountRef,
+    onDone,
+}: {
+    mode: Mode;
+    data: MovementFormData;
+    amountRef: RefObject<HTMLInputElement | null>;
+    onDone: () => void;
+}) {
+    const editing = mode.kind === 'edit' ? mode.row : null;
+    const form = useForm<Values>(
+        editing
+            ? { ...editing.edit }
+            : {
+                  type: 'expense',
+                  amount: '',
+                  occurred_on: data.today,
+                  note: '',
+                  account_id: null,
+                  from_account_id: null,
+                  to_account_id: null,
+                  category_id: null,
+                  nature: null,
+              },
+    );
+    const errors = formErrors(form.errors);
+    const type = form.data.type;
+    const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+    const nonCards = data.accounts.filter((account) => !account.is_credit_card);
+    const fallback = (id: number | null) =>
+        editing?.accounts.find((account) => account.id === id);
+
+    const changeType = (next: MovementKind) => {
+        form.setData((values) => {
+            const current = data.accounts.find(
+                (account) => account.id === values.account_id,
+            );
+
+            return {
+                ...values,
+                type: next,
+                // An income never goes to a card; categories depend on the type.
+                account_id:
+                    next === 'income' && current?.is_credit_card
+                        ? null
+                        : values.account_id,
+                category_id: null,
+                nature: next === 'expense' ? values.nature : null,
+            };
+        });
+        form.clearErrors();
+    };
+
+    const onTabKeyDown = (
+        event: ReactKeyboardEvent<HTMLButtonElement>,
+        index: number,
+    ) => {
+        const keys: Record<string, number> = {
+            ArrowRight: (index + 1) % TYPES.length,
+            ArrowLeft: (index - 1 + TYPES.length) % TYPES.length,
+            Home: 0,
+            End: TYPES.length - 1,
+        };
+
+        if (!(event.key in keys)) {
+            return;
+        }
+
+        event.preventDefault();
+        const next = TYPES[keys[event.key]];
+        changeType(next.value);
+        tabRefs.current[next.value]?.focus();
+    };
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.transform((values) =>
+            values.type === 'transfer'
+                ? {
+                      type: values.type,
+                      amount: values.amount,
+                      from_account_id: values.from_account_id,
+                      to_account_id: values.to_account_id,
+                      occurred_on: values.occurred_on,
+                      note: values.note,
+                  }
+                : {
+                      type: values.type,
+                      amount: values.amount,
+                      account_id: values.account_id,
+                      category_id: values.category_id,
+                      nature: values.type === 'expense' ? values.nature : null,
+                      occurred_on: values.occurred_on,
+                      note: values.note,
+                  },
+        );
+
+        const options = {
+            preserveScroll: true,
+            // Own error bag: the page behind keeps its own errors.
+            errorBag: 'movement',
+            onSuccess: () => onDone(),
+            onError: (received: Record<string, string>) => {
+                const first = Object.keys(FIELD_IDS).find(
+                    (key) => received[key],
+                );
+
+                if (first) {
+                    document.getElementById(FIELD_IDS[first])?.focus();
+                }
+            },
+        };
+
+        if (editing) {
+            form.put(update.url(editing.id), options);
+        } else {
+            form.post(store.url(), options);
+        }
+    };
+
+    const categories = type === 'transfer' ? [] : data.categories[type];
+    const categoryInTree =
+        form.data.category_id === null ||
+        categories.some(
+            (root) =>
+                root.id === form.data.category_id ||
+                root.children.some(
+                    (child) => child.id === form.data.category_id,
+                ),
+        );
+    const typeLabel =
+        TYPES.find((option) => option.value === type)?.label ?? '';
+
+    const fields = (
+        <>
+            <FormError message={errors.form} />
+
+            <Field
+                id="movement-amount"
+                label="Monto (USD)"
+                error={errors.amount}
+                hint="Usa punto o coma para los decimales, sin separador de miles."
+            >
+                <Input
+                    ref={amountRef}
+                    id="movement-amount"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0.00"
+                    className="h-11 md:h-10"
+                    value={form.data.amount}
+                    onChange={(event) =>
+                        form.setData('amount', event.target.value)
+                    }
+                    {...describedBy('movement-amount', errors.amount, true)}
+                />
+            </Field>
+
+            {type === 'transfer' ? (
+                <>
+                    <AccountCombobox
+                        id="movement-from"
+                        label="Desde"
+                        options={nonCards}
+                        value={form.data.from_account_id}
+                        selected={fallback(form.data.from_account_id)}
+                        onChange={(id) => form.setData('from_account_id', id)}
+                        error={errors.from_account_id}
+                    />
+                    <AccountCombobox
+                        id="movement-to"
+                        label="Hacia"
+                        options={data.accounts}
+                        value={form.data.to_account_id}
+                        selected={fallback(form.data.to_account_id)}
+                        onChange={(id) => form.setData('to_account_id', id)}
+                        error={errors.to_account_id}
+                    />
+                    <p className="text-sm text-muted-foreground">
+                        Para pagar una tarjeta, elige la tarjeta en «Hacia». No
+                        cuenta como gasto.
+                    </p>
+                </>
+            ) : (
+                <AccountCombobox
+                    id="movement-account"
+                    label={type === 'income' ? 'Depositado en' : 'Pagado con'}
+                    options={type === 'income' ? nonCards : data.accounts}
+                    value={form.data.account_id}
+                    selected={fallback(form.data.account_id)}
+                    onChange={(id) => form.setData('account_id', id)}
+                    error={errors.account_id}
+                />
+            )}
+
+            {type !== 'transfer' && (
+                <Field
+                    id="movement-category"
+                    label="Categoría (opcional)"
+                    error={errors.category_id}
+                >
+                    <NativeSelect
+                        id="movement-category"
+                        className="h-11 md:h-10"
+                        value={form.data.category_id ?? ''}
+                        onChange={(event) =>
+                            form.setData(
+                                'category_id',
+                                event.target.value === ''
+                                    ? null
+                                    : Number(event.target.value),
+                            )
+                        }
+                        {...describedBy(
+                            'movement-category',
+                            errors.category_id,
+                        )}
+                    >
+                        <option value="">Sin categoría</option>
+                        {!categoryInTree && editing && (
+                            <option value={form.data.category_id ?? ''}>
+                                {editing.category_label} (archivada)
+                            </option>
+                        )}
+                        {categories.map((root) => (
+                            <optgroup key={root.id} label={root.name}>
+                                <option value={root.id}>{root.name}</option>
+                                {root.children.map((child) => (
+                                    <option key={child.id} value={child.id}>
+                                        {root.name} › {child.name}
+                                    </option>
+                                ))}
+                            </optgroup>
+                        ))}
+                    </NativeSelect>
+                </Field>
+            )}
+
+            {type === 'expense' && (
+                <fieldset
+                    className="grid gap-1.5"
+                    aria-describedby={
+                        errors.nature ? 'movement-nature-error' : undefined
+                    }
+                >
+                    <legend className="mb-1.5 text-sm leading-none font-medium">
+                        Naturaleza
+                    </legend>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                        {data.natures.map((nature, index) => (
+                            <label
+                                key={nature.value}
+                                className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input bg-card px-3 text-sm has-checked:border-ring has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                            >
+                                <input
+                                    id={
+                                        index === 0
+                                            ? 'movement-nature-first'
+                                            : undefined
+                                    }
+                                    type="radio"
+                                    name="movement-nature"
+                                    value={nature.value}
+                                    checked={form.data.nature === nature.value}
+                                    onChange={() =>
+                                        form.setData('nature', nature.value)
+                                    }
+                                    aria-invalid={
+                                        errors.nature ? true : undefined
+                                    }
+                                    className="size-4 accent-primary outline-none"
+                                />
+                                {nature.label}
+                            </label>
+                        ))}
+                    </div>
+                    <FieldError
+                        id="movement-nature-error"
+                        message={errors.nature}
+                    />
+                </fieldset>
+            )}
+
+            <Field id="movement-date" label="Fecha" error={errors.occurred_on}>
+                <Input
+                    id="movement-date"
+                    type="date"
+                    max={data.today}
+                    className="h-11 md:h-10"
+                    value={form.data.occurred_on}
+                    onChange={(event) =>
+                        form.setData('occurred_on', event.target.value)
+                    }
+                    {...describedBy('movement-date', errors.occurred_on)}
+                />
+            </Field>
+
+            <Field
+                id="movement-note"
+                label="Nota (opcional)"
+                error={errors.note}
+            >
+                <Input
+                    id="movement-note"
+                    className="h-11 md:h-10"
+                    maxLength={500}
+                    autoComplete="off"
+                    value={form.data.note}
+                    onChange={(event) =>
+                        form.setData('note', event.target.value)
+                    }
+                    {...describedBy('movement-note', errors.note)}
+                />
+            </Field>
+        </>
+    );
+
+    return (
+        <form onSubmit={submit} className="grid gap-4" noValidate>
+            {editing ? (
+                <p className="rounded-lg border border-border bg-muted px-3 py-2 text-sm">
+                    <strong>Tipo: {typeLabel}.</strong> El tipo no se cambia al
+                    editar; para cambiarlo, da de baja este movimiento y
+                    registra otro.
+                </p>
+            ) : (
+                <div
+                    role="tablist"
+                    aria-label="Tipo de movimiento"
+                    className="grid grid-cols-3 rounded-xl border border-border bg-card p-1"
+                >
+                    {TYPES.map((option, index) => {
+                        const selected = option.value === type;
+
+                        return (
+                            <button
+                                key={option.value}
+                                ref={(element) => {
+                                    tabRefs.current[option.value] = element;
+                                }}
+                                type="button"
+                                role="tab"
+                                id={`movement-tab-${option.value}`}
+                                aria-selected={selected}
+                                aria-controls="movement-panel"
+                                tabIndex={selected ? 0 : -1}
+                                onClick={() => changeType(option.value)}
+                                onKeyDown={(event) =>
+                                    onTabKeyDown(event, index)
+                                }
+                                className={cn(
+                                    'min-h-11 rounded-lg px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-colors',
+                                    selected
+                                        ? 'bg-accent text-accent-foreground'
+                                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                )}
+                            >
+                                {option.label}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
+            {editing ? (
+                fields
+            ) : (
+                <div
+                    role="tabpanel"
+                    id="movement-panel"
+                    aria-labelledby={`movement-tab-${type}`}
+                    className="grid gap-4"
+                >
+                    {fields}
+                </div>
+            )}
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={onDone}
+                >
+                    Cancelar
+                </Button>
+                <Button
+                    type="submit"
+                    className="min-h-11"
+                    disabled={form.processing}
+                >
+                    {editing ? 'Guardar cambios' : 'Guardar'}
+                </Button>
+            </div>
+        </form>
+    );
+}

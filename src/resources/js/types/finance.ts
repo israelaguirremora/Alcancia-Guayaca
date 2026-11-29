@@ -46,3 +46,56 @@ export type CategoryRow = CategoryChild & {
     kind: CategoryKindValue;
     children: CategoryChild[];
 };
+
+export type MovementKind = 'expense' | 'income' | 'transfer';
+
+/** Account as offered by the movement form (balance already formatted). */
+export type MovementAccount = {
+    id: number;
+    name: string;
+    type_label: string;
+    is_credit_card: boolean;
+    archived: boolean;
+    balance_formatted?: string;
+};
+
+export type MovementCategoryNode = {
+    id: number;
+    name: string;
+    children: { id: number; name: string }[];
+};
+
+/** Shared prop "movementForm" (global "Nuevo movimiento" modal). */
+export type MovementFormData = {
+    today: string;
+    today_label: string;
+    accounts: MovementAccount[];
+    categories: Record<'expense' | 'income', MovementCategoryNode[]>;
+    natures: { value: string; label: string }[];
+};
+
+export type MovementEditValues = {
+    type: MovementKind;
+    amount: string;
+    occurred_on: string;
+    note: string;
+    account_id: number | null;
+    from_account_id: number | null;
+    to_account_id: number | null;
+    category_id: number | null;
+    nature: string | null;
+};
+
+export type MovementRow = {
+    id: number;
+    kind: MovementKind;
+    kind_label: string;
+    date_label: string;
+    category_label: string | null;
+    note: string | null;
+    account_label: string;
+    nature_label: string | null;
+    amount_display: string;
+    edit: MovementEditValues;
+    accounts: MovementAccount[];
+};

@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { MovementFormData } from '@/types/finance';
 
 declare module 'react' {
     interface InputHTMLAttributes<T> {
@@ -12,6 +13,7 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            movementForm: MovementFormData | null;
             [key: string]: unknown;
         };
     }
