@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Finance\AccountType;
+use App\Finance\FinanceException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,16 @@ use Illuminate\Support\Carbon;
 #[Fillable(['name', 'type', 'opening_balance_cents', 'counts_as_available', 'archived_at'])]
 class Account extends Model
 {
+    protected static function booted(): void
+    {
+        // The account type is fixed once the account exists.
+        static::updating(function (Account $account) {
+            if ($account->isDirty('type')) {
+                throw new FinanceException('El tipo de una cuenta no se puede cambiar después de creada.');
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
