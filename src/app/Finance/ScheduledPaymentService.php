@@ -341,7 +341,7 @@ class ScheduledPaymentService
      */
     private function activeTemplates(): iterable
     {
-        return PaymentTemplate::query()->active()->orderBy('name')->orderBy('id')->get();
+        return PaymentTemplate::query()->active()->with(['account', 'category'])->orderBy('name')->orderBy('id')->get();
     }
 
     /**
