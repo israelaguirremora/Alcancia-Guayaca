@@ -91,7 +91,7 @@ it('computes many balances with a single query', function () {
     $bank = makeAccount('Banco', AccountType::Savings, '100');
     $cash = makeAccount('Efectivo', AccountType::Cash, '10');
     $card = makeCard('Visa', '50');
-    $empty = makeAccount('Vacía', AccountType::Other, '-5');
+    $empty = makeAccount('Vacía', AccountType::Checking, '-5');
     $this->movements->recordTransfer($bank, $cash, money('30'), '2026-11-10');
     $this->movements->recordExpense($card, null, money('20'), '2026-11-11');
 

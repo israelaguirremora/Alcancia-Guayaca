@@ -5,6 +5,7 @@ use App\Finance\AccountType;
 use App\Finance\BalanceService;
 use App\Finance\FinanceException;
 use App\Finance\Money;
+use App\Models\Account;
 
 beforeEach(function () {
     freezeGuayaquil('2026-11-15 12:00');
@@ -43,3 +44,18 @@ it('rejects changing the account type', function () {
 
     expect($account->fresh()->type)->toBe(AccountType::Savings);
 });
+
+it('rejects a negative opening balance on types without overdraft', function (AccountType $type) {
+    expect(fn () => makeAccount('Cuenta', $type, '-0.01'))
+        ->toThrow(FinanceException::class, "El saldo inicial de una cuenta de {$type->label()} no puede ser negativo.");
+
+    expect(Account::count())->toBe(0);
+})->with([AccountType::Cash, AccountType::Savings, AccountType::Investment, AccountType::Other]);
+
+it('allows a negative opening balance on a checking account', function () {
+    expect(makeAccount('Corriente', AccountType::Checking, '-12.30')->opening_balance_cents)->toBe(-1230);
+});
+
+it('allows a zero opening balance on every type without overdraft', function (AccountType $type) {
+    expect(makeAccount('Cuenta', $type, '0')->opening_balance_cents)->toBe(0);
+})->with([AccountType::Cash, AccountType::Savings, AccountType::Investment, AccountType::Other]);

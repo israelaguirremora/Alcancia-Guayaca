@@ -4,6 +4,7 @@ use App\Finance\AccountService;
 use App\Finance\AccountType;
 use App\Finance\Nature;
 use App\Finance\TransactionService;
+use App\Models\Account;
 use App\Models\CardBillingRule;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -161,8 +162,10 @@ it('alerts on card payments within the alert window, including the exact edge an
 it('alerts on available non-card accounts with a negative balance only', function () {
     makeAccount('Corriente', AccountType::Checking, '-12.3');
     makeAccount('Positiva', AccountType::Savings, '5');
-    makeAccount('Inversión', AccountType::Investment, '-1'); // not available
-    $archived = makeAccount('Archivada', AccountType::Cash, '-3');
+    // Not available. A negative opening balance on an investment account can
+    // only come from data created before the rule, so it is inserted directly.
+    Account::create(['name' => 'Inversión', 'type' => AccountType::Investment, 'opening_balance_cents' => -100, 'counts_as_available' => false]);
+    $archived = makeAccount('Archivada', AccountType::Checking, '-3');
     app(AccountService::class)->archive($archived);
     $notAvailable = app(AccountService::class)->create('Apartada', AccountType::Checking, money('0'), false);
     $this->movements->recordExpense($notAvailable, null, money('8'), '2026-11-01', Nature::Want);

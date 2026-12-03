@@ -14,7 +14,7 @@ beforeEach(function () {
 
 it('shows formatted balances, totals and card rules', function () {
     $bank = makeAccount('Banco', AccountType::Savings, '1234.5');
-    makeAccount('Efectivo', AccountType::Cash, '-10');
+    makeAccount('Sobregiro', AccountType::Checking, '-10');
     makeAccount('Fondo', AccountType::Investment, '5000');
     $old = makeAccount('Vieja', AccountType::Checking, '300');
     app(AccountService::class)->archive($old);
@@ -27,7 +27,7 @@ it('shows formatted balances, totals and card rules', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('accounts/index')
             ->has('accounts', 5)
-            // Available: Banco 984.50 + Efectivo -10.00 (investment, archived and card excluded).
+            // Available: Banco 984.50 + Sobregiro -10.00 (investment, archived and card excluded).
             ->where('totals.available_formatted', '974.50')
             // Card: 200 debt - 250 payment = -50 (money in favour).
             ->where('totals.card_debt_formatted', '-50.00')

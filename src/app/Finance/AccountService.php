@@ -19,9 +19,10 @@ class AccountService
     /**
      * Create an account.
      *
-     * For non-card accounts the opening balance is signed. For a credit card
-     * it is the initial debt (>= 0), stored as a negative balance; the card
-     * never counts as available money and requires its billing calendar.
+     * For non-card accounts the opening balance is signed, but only a type
+     * that allows a negative balance (checking) may start below zero. For a
+     * credit card it is the initial debt (>= 0), stored as a negative balance;
+     * the card never counts as available money and requires its billing calendar.
      */
     public function create(
         string $name,
@@ -66,6 +67,10 @@ class AccountService
 
         if ($cutoffDay !== null || $paymentDueDay !== null || $alertDaysBefore !== null) {
             throw new FinanceException('El día de corte, el día límite de pago y los días de aviso solo aplican a tarjetas de crédito.');
+        }
+
+        if ($openingBalance->cents < 0 && ! $type->allowsNegativeBalance()) {
+            throw new FinanceException("El saldo inicial de una cuenta de {$type->label()} no puede ser negativo.");
         }
 
         return Account::create([

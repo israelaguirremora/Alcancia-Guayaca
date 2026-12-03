@@ -10,19 +10,29 @@ beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
-it('creates a regular account with a negative opening balance', function () {
+it('creates a checking account with a negative opening balance', function () {
     $this->post(route('accounts.store'), [
-        'name' => 'Efectivo',
-        'type' => 'cash',
+        'name' => 'Corriente',
+        'type' => 'checking',
         'opening_balance' => '-12,5',
         'counts_as_available' => true,
     ])->assertRedirect(route('accounts.index'))->assertSessionHasNoErrors();
 
     $account = Account::sole();
 
-    expect($account->type)->toBe(AccountType::Cash)
+    expect($account->type)->toBe(AccountType::Checking)
         ->and($account->opening_balance_cents)->toBe(-1250)
         ->and($account->counts_as_available)->toBeTrue();
+});
+
+it('rejects a negative opening balance on a cash account as a form error', function () {
+    $this->post(route('accounts.store'), [
+        'name' => 'Efectivo',
+        'type' => 'cash',
+        'opening_balance' => '-12,5',
+    ])->assertSessionHasErrors(['form' => 'El saldo inicial de una cuenta de Efectivo no puede ser negativo.']);
+
+    expect(Account::count())->toBe(0);
 });
 
 it('creates a credit card with its first billing rule', function () {
