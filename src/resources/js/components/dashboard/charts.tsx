@@ -4,6 +4,8 @@ import { useId, useState, useSyncExternalStore } from 'react';
 import {
     Bar,
     BarChart,
+    Line,
+    LineChart,
     ResponsiveContainer,
     Tooltip,
     XAxis,
@@ -320,6 +322,182 @@ export function MonthlyBarChart({
                                             {row[`${item.key}_formatted`]}
                                         </td>
                                     ))}
+                                <td className="py-2 text-right font-semibold tabular-nums">
+                                    {row.total_formatted}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </figure>
+    );
+}
+
+/** A month of the investment chart: geometry number and server strings. */
+export type InvestmentPoint = ChartMonth & ChartPoint;
+
+/** Tooltip of the investment line: the month and its formatted total. */
+function InvestmentTooltip({
+    active,
+    payload,
+}: {
+    active?: boolean;
+    payload?: { payload: Row }[];
+}) {
+    const row = payload?.[0]?.payload;
+
+    if (!active || !row) {
+        return null;
+    }
+
+    return (
+        <div className="rounded-md border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
+            <p className="font-semibold">{row.long_label}</p>
+            <p className="tabular-nums">Total: {row.total_formatted}</p>
+        </div>
+    );
+}
+
+/**
+ * Line with dots: total of the active investment accounts at the close of
+ * each month (server values; the number is only geometry). Same pattern as
+ * the bar charts: one image with name and description, a toggleable data
+ * table, no animation with prefers-reduced-motion. Dots are large and have a
+ * surface-colored border, so they read without relying on color.
+ */
+export function InvestmentLineChart({
+    title,
+    description,
+    points,
+}: {
+    title: string;
+    description: string;
+    points: InvestmentPoint[];
+}) {
+    const id = useId().replace(/:/g, '');
+    const reducedMotion = usePrefersReducedMotion();
+    const [showTable, setShowTable] = useState(false);
+
+    const rows: Row[] = points.map((point) => ({
+        label: point.label,
+        long_label: point.long_label,
+        total: point.value,
+        total_formatted: point.formatted,
+    }));
+
+    return (
+        <figure
+            className="grid gap-3"
+            aria-labelledby={`${id}-title`}
+            aria-describedby={`${id}-desc`}
+        >
+            <figcaption className="sr-only">
+                <span id={`${id}-title`}>{title}</span>
+                <span id={`${id}-desc`}>{description}</span>
+            </figcaption>
+
+            <div
+                role="img"
+                aria-labelledby={`${id}-title`}
+                aria-describedby={`${id}-desc`}
+                className="h-56 w-full"
+            >
+                <ResponsiveContainer width="100%" height="100%">
+                    <LineChart
+                        data={rows}
+                        margin={{ top: 12, right: 24, bottom: 8, left: 24 }}
+                        accessibilityLayer={false}
+                    >
+                        <XAxis
+                            dataKey="label"
+                            interval={0}
+                            height={40}
+                            tickLine={false}
+                            axisLine={{ stroke: 'var(--border)' }}
+                            tick={<MonthTick rows={rows} />}
+                        />
+                        {/* Numeric ticks would need client formatting: hidden. */}
+                        <YAxis hide domain={['auto', 'auto']} />
+                        <Tooltip
+                            cursor={{ stroke: 'var(--border)' }}
+                            isAnimationActive={!reducedMotion}
+                            content={<InvestmentTooltip />}
+                        />
+                        <Line
+                            type="linear"
+                            dataKey="total"
+                            name="Total"
+                            stroke="var(--role-chart-investment)"
+                            strokeWidth={2}
+                            dot={{
+                                r: 5,
+                                fill: 'var(--role-chart-investment)',
+                                stroke: 'var(--card)',
+                                strokeWidth: 2,
+                            }}
+                            activeDot={{
+                                r: 7,
+                                fill: 'var(--role-chart-investment)',
+                                stroke: 'var(--foreground)',
+                                strokeWidth: 2,
+                            }}
+                            isAnimationActive={!reducedMotion}
+                        />
+                    </LineChart>
+                </ResponsiveContainer>
+            </div>
+
+            <div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 md:min-h-9"
+                    aria-expanded={showTable}
+                    aria-controls={`${id}-table`}
+                    onClick={() => setShowTable((value) => !value)}
+                >
+                    <Table2 aria-hidden="true" />
+                    {showTable
+                        ? 'Ocultar tabla de datos'
+                        : 'Ver tabla de datos'}
+                </Button>
+            </div>
+
+            <div
+                id={`${id}-table`}
+                hidden={!showTable}
+                className="overflow-x-auto"
+            >
+                <table className="w-full text-sm">
+                    <caption className="pb-2 text-left text-muted-foreground">
+                        {title} (USD)
+                    </caption>
+                    <thead className="border-b border-border text-left text-muted-foreground">
+                        <tr>
+                            <th scope="col" className="py-2 pr-3 font-medium">
+                                Mes
+                            </th>
+                            <th
+                                scope="col"
+                                className="py-2 text-right font-medium"
+                            >
+                                Total
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((row) => (
+                            <tr
+                                key={String(row.label)}
+                                className="border-b border-border last:border-0"
+                            >
+                                <th
+                                    scope="row"
+                                    className="py-2 pr-3 text-left font-normal"
+                                >
+                                    {row.long_label}
+                                </th>
                                 <td className="py-2 text-right font-semibold tabular-nums">
                                     {row.total_formatted}
                                 </td>

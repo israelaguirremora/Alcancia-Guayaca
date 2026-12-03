@@ -29,6 +29,9 @@ class DashboardQuery
 {
     private const UNCLASSIFIED = 'unclassified';
 
+    /** Months of the investment chart (current included). */
+    public const SAVINGS_MONTHS = 6;
+
     /** Scheduled occurrences shown among the upcoming payments. */
     public const UPCOMING_OCCURRENCES = 6;
 
@@ -64,7 +67,7 @@ class DashboardQuery
                 ...$this->alerts($accounts, $balances, $today),
                 ...$this->occurrenceAlerts($pending, $today),
             ],
-            'savings' => $this->savings($accounts, $balances),
+            'savings' => $this->savings($accounts, $balances, $today),
         ];
     }
 
@@ -327,7 +330,7 @@ class DashboardQuery
      * @param  array<int, int>  $balances
      * @return array<string, mixed>
      */
-    private function savings(Collection $accounts, array $balances): array
+    private function savings(Collection $accounts, array $balances, CarbonImmutable $today): array
     {
         $investments = $accounts->filter(fn (Account $account) => $account->type === AccountType::Investment);
         $total = $investments->sum(fn (Account $account) => $balances[$account->id]);
@@ -339,7 +342,79 @@ class DashboardQuery
                 'balance_formatted' => Money::fromCents($balances[$account->id])->format(),
             ])->values()->all(),
             'total_formatted' => Money::fromCents((int) $total)->format(),
+            'history' => $this->investmentHistory($investments, $balances, $today),
         ];
+    }
+
+    /**
+     * Total of the active investment accounts at the close of each month:
+     * the last SAVINGS_MONTHS months (current included), starting at the
+     * month the oldest of them was created (created_at in America/Guayaquil).
+     * A month only counts the accounts that already existed; each one is its
+     * opening balance plus its movements dated up to the end of the month.
+     * The current month uses today's balance. One aggregate query grouped by
+     * account and month (no per-account queries).
+     *
+     * @param  Collection<int, Account>  $investments
+     * @param  array<int, int>  $balances
+     * @return list<array<string, mixed>>
+     */
+    private function investmentHistory(Collection $investments, array $balances, CarbonImmutable $today): array
+    {
+        if ($investments->isEmpty()) {
+            return [];
+        }
+
+        $current = $today->startOfMonth();
+        $created = $investments->mapWithKeys(fn (Account $account) => [
+            $account->id => CarbonImmutable::instance($account->created_at)->setTimezone(FinanceClock::TIMEZONE)->startOfMonth(),
+        ]);
+        $start = $current->subMonthsNoOverflow(self::SAVINGS_MONTHS - 1);
+        $oldest = $created->min();
+
+        if ($oldest->greaterThan($start)) {
+            $start = $oldest->greaterThan($current) ? $current : $oldest;
+        }
+
+        // Signed sum per account and month. Soft-deleted rows are excluded by
+        // the SoftDeletes global scope.
+        $sums = Transaction::query()
+            ->whereIn('account_id', $investments->pluck('id')->all())
+            ->groupBy('account_id', 'month')
+            ->selectRaw("account_id, to_char(occurred_on, 'YYYY-MM') AS month, SUM(CASE WHEN type IN ({$this->positiveTypes()}) THEN amount_cents ELSE -amount_cents END) AS total")
+            ->get();
+
+        $history = [];
+
+        for ($month = $start; $month->lessThanOrEqualTo($current); $month = $month->addMonthNoOverflow()) {
+            $key = $month->format('Y-m');
+            $cents = 0;
+
+            foreach ($investments as $account) {
+                if ($created[$account->id]->greaterThan($month)) {
+                    continue;
+                }
+
+                if ($month->equalTo($current)) {
+                    $cents += $balances[$account->id];
+
+                    continue;
+                }
+
+                $cents += $account->opening_balance_cents + (int) $sums
+                    ->filter(fn ($row) => (int) $row->account_id === $account->id && $row->month <= $key)
+                    ->sum('total');
+            }
+
+            $history[] = [
+                'key' => $key,
+                'label' => SpanishDate::monthShort($month),
+                'long_label' => SpanishDate::month($month),
+                ...$this->point($cents),
+            ];
+        }
+
+        return $history;
     }
 
     /**
@@ -384,6 +459,17 @@ class DashboardQuery
                 return $this->point($cents);
             }, $months),
         ];
+    }
+
+    /**
+     * SQL list of the movement types that add to a balance (sign +1).
+     */
+    private function positiveTypes(): string
+    {
+        return implode(', ', array_map(
+            fn (TransactionType $type) => "'{$type->value}'",
+            array_filter(TransactionType::cases(), fn (TransactionType $type) => $type->sign() > 0),
+        ));
     }
 
     /**

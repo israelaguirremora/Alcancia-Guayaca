@@ -133,6 +133,7 @@
     --role-chart-want: #eb670f; /* data-orange-color-emphasis */
     --role-chart-unforeseen: #856d4c; /* data-brown-color-emphasis */
     --role-chart-unclassified: #808fa3; /* data-gray-color-emphasis */
+    --role-chart-investment: #179b9b; /* data-teal-color-emphasis */
 
     /* Kit tokens mapped to the semantic palette */
     --background: var(--surface-default);
@@ -211,6 +212,7 @@
     --role-chart-want: #984b10; /* data-orange-color-emphasis */
     --role-chart-unforeseen: #94774c; /* data-brown-color-emphasis */
     --role-chart-unclassified: #576270; /* data-gray-color-emphasis */
+    --role-chart-investment: #106c70; /* data-teal-color-emphasis */
 }
 
 @layer base {
