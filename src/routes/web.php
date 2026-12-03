@@ -14,6 +14,12 @@ Route::get('/', function (Request $request) {
         : redirect()->route('login');
 })->name('home');
 
+// "¿Olvidaste tu contraseña?" leads here while recovery is not offered
+// (Fortify's reset routes are left as they are).
+Route::inertia('recuperar-contrasena', 'auth/unavailable')
+    ->middleware('guest')
+    ->name('password.unavailable');
+
 Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
