@@ -108,6 +108,8 @@ export type OccurrenceStatusValue = 'paid' | 'skipped' | 'pending' | 'overdue';
 export type OccurrencePay = {
     title: string;
     amount_hint: string;
+    /** Contributions: the only accounts allowed in "Hacia" (active investment). */
+    to_account_ids: number[] | null;
     values: MovementEditValues;
 };
 

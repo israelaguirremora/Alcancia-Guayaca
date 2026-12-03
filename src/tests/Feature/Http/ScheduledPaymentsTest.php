@@ -346,3 +346,19 @@ it('copies the alert days in the template values (edit and duplicate)', function
     $this->get(route('scheduled.index'))
         ->assertInertia(fn (Assert $page) => $page->where('templates.active.0.values.alert_days_before', '9'));
 });
+
+it('offers only active investment accounts as the destination of a contribution', function () {
+    $fund = makeAccount('Fondo', AccountType::Investment);
+    $old = makeAccount('Viejo', AccountType::Investment);
+    app(\App\Finance\AccountService::class)->archive($old);
+    httpTemplate(['name' => 'Aporte', 'kind' => 'contribution', 'account' => $fund, 'dayFrom' => 20, 'dayTo' => 20]);
+    httpTemplate(['name' => 'Agua']);
+
+    $this->get(route('scheduled.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pending.0.name', 'Agua')
+            ->where('pending.0.pay.to_account_ids', null)
+            ->where('pending.1.name', 'Aporte')
+            ->where('pending.1.pay.to_account_ids', [$fund->id])
+            ->where('pending.1.pay.values.to_account_id', $fund->id));
+});

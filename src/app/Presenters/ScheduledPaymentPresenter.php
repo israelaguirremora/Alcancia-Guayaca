@@ -26,6 +26,9 @@ use Carbon\CarbonInterface;
  */
 class ScheduledPaymentPresenter
 {
+    /** @var list<int>|null */
+    private ?array $investmentIds = null;
+
     public function __construct(
         private ScheduledPaymentService $scheduled,
         private OccurrenceCalculator $calculator,
@@ -183,6 +186,8 @@ class ScheduledPaymentPresenter
 
         return [
             'title' => "Registrar pago: {$template->name}",
+            // A contribution only goes to an active investment account.
+            'to_account_ids' => $type === 'transfer' ? $this->investmentAccountIds() : null,
             'amount_hint' => $fixed
                 ? 'Monto esperado: '.Money::fromCents($occurrence->amountMinCents)->format().'.'
                 : 'Monto esperado: entre '.Money::fromCents($occurrence->amountMinCents)->format().' y '.Money::fromCents($occurrence->amountMaxCents)->format().'.',
@@ -323,6 +328,20 @@ class ScheduledPaymentPresenter
             'note' => $occurrence->row?->note,
             'can_unskip' => $occurrence->status === OccurrenceStatus::Skipped && ! $template->isArchived(),
         ];
+    }
+
+    /**
+     * Ids of the active investment accounts (computed once per request).
+     *
+     * @return list<int>
+     */
+    private function investmentAccountIds(): array
+    {
+        return $this->investmentIds ??= Account::query()->active()
+            ->where('type', AccountType::Investment->value)
+            ->orderBy('name')
+            ->pluck('id')
+            ->all();
     }
 
     private function amountLabel(int $minCents, ?int $maxCents): string

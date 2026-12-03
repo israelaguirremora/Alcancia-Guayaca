@@ -278,6 +278,13 @@ function MovementForm({
     const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
     const nonCards = data.accounts.filter((account) => !account.is_credit_card);
+    // Paying a contribution: only active investment accounts (the server
+    // rejects any other).
+    const allowedTo = paying?.pay.to_account_ids ?? null;
+    const toOptions =
+        allowedTo === null
+            ? data.accounts
+            : data.accounts.filter((account) => allowedTo.includes(account.id));
     const fallback = (id: number | null) =>
         editing?.accounts.find((account) => account.id === id);
 
@@ -435,7 +442,7 @@ function MovementForm({
                     <AccountCombobox
                         id="movement-to"
                         label="Hacia"
-                        options={data.accounts}
+                        options={toOptions}
                         value={form.data.to_account_id}
                         selected={fallback(form.data.to_account_id)}
                         onChange={(id) => form.setData('to_account_id', id)}
