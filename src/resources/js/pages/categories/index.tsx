@@ -1,6 +1,13 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
+import {
+    Archive,
+    ArchiveRestore,
+    ChevronDown,
+    Pencil,
+    Plus,
+    Trash2,
+} from 'lucide-react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import {
     ArchiveCategoryDialog,
@@ -26,6 +33,46 @@ type Props = {
 };
 
 type ArchiveTarget = { category: CategoryChild; activeChildren: number };
+
+/**
+ * Disclosure for the subcategories of a parent card (closed by default):
+ * a native button with aria-expanded and aria-controls.
+ */
+function SubcategoryToggle({
+    id,
+    count,
+    children,
+}: {
+    id: string;
+    count: number;
+    children: ReactNode;
+}) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <div className="grid gap-3">
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={id}
+                onClick={() => setOpen((value) => !value)}
+                className="inline-flex min-h-11 items-center gap-2 justify-self-start rounded-md px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:min-h-9"
+            >
+                <ChevronDown
+                    className={cn(
+                        'size-4 shrink-0 motion-safe:transition-transform',
+                        open && 'rotate-180',
+                    )}
+                    aria-hidden="true"
+                />
+                Subcategorías ({count})
+            </button>
+            <div id={id} hidden={!open}>
+                {children}
+            </div>
+        </div>
+    );
+}
 
 function RowActions({
     category,
@@ -226,7 +273,7 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                             No hay categorías activas de este tipo.
                         </p>
                     ) : (
-                        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
                             {activeRoots.map((root) => {
                                 const activeChildren = root.children.filter(
                                     (child) => !child.archived,
@@ -259,41 +306,52 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                                             />
                                         </div>
                                         {activeChildren.length > 0 && (
-                                            <ul
-                                                aria-label={`Subcategorías de ${root.name}`}
-                                                className="grid gap-3 border-l-2 border-border pl-4"
+                                            <SubcategoryToggle
+                                                id={`subcategories-${root.id}`}
+                                                count={activeChildren.length}
                                             >
-                                                {activeChildren.map((child) => (
-                                                    <li
-                                                        key={child.id}
-                                                        className="flex flex-col gap-2"
-                                                    >
-                                                        <span>
-                                                            {child.name}
-                                                        </span>
-                                                        <RowActions
-                                                            category={child}
-                                                            onRename={() =>
-                                                                setRenaming(
-                                                                    child,
-                                                                )
-                                                            }
-                                                            onArchive={() =>
-                                                                setArchiving({
-                                                                    category:
-                                                                        child,
-                                                                    activeChildren: 0,
-                                                                })
-                                                            }
-                                                            onDelete={() =>
-                                                                setDeleting(
-                                                                    child,
-                                                                )
-                                                            }
-                                                        />
-                                                    </li>
-                                                ))}
-                                            </ul>
+                                                <ul
+                                                    aria-label={`Subcategorías de ${root.name}`}
+                                                    className="grid gap-3 border-l-2 border-border pl-4"
+                                                >
+                                                    {activeChildren.map(
+                                                        (child) => (
+                                                            <li
+                                                                key={child.id}
+                                                                className="flex flex-col gap-2"
+                                                            >
+                                                                <span>
+                                                                    {child.name}
+                                                                </span>
+                                                                <RowActions
+                                                                    category={
+                                                                        child
+                                                                    }
+                                                                    onRename={() =>
+                                                                        setRenaming(
+                                                                            child,
+                                                                        )
+                                                                    }
+                                                                    onArchive={() =>
+                                                                        setArchiving(
+                                                                            {
+                                                                                category:
+                                                                                    child,
+                                                                                activeChildren: 0,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    onDelete={() =>
+                                                                        setDeleting(
+                                                                            child,
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </li>
+                                                        ),
+                                                    )}
+                                                </ul>
+                                            </SubcategoryToggle>
                                         )}
                                     </li>
                                 );
@@ -307,7 +365,7 @@ export default function CategoriesIndex({ categories, kinds }: Props) {
                             Archivadas (
                             {archivedRoots.length + archivedChildren.length})
                         </summary>
-                        <div className="grid gap-4 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">
+                        <div className="grid items-start gap-4 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">
                             {archivedRoots.length + archivedChildren.length ===
                                 0 && (
                                 <p className="col-span-full text-sm text-muted-foreground">
