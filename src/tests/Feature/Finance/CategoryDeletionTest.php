@@ -64,9 +64,17 @@ it('requires a way out when the tree has active movements', function () {
     expect($this->categories->deletionSummary($this->home)['active_movements'])->toBe(1);
 
     expect(fn () => $this->categories->delete($this->home))
-        ->toThrow(FinanceException::class, 'La categoría «Hogar» tiene 1 movimientos activos');
+        ->toThrow(FinanceException::class, 'La categoría «Hogar» tiene 1 movimiento activo:');
 
     expect(Category::whereKey($this->home->id)->exists())->toBeTrue();
+});
+
+it('uses the plural when the tree has several active movements', function () {
+    expenseIn($this->water);
+    expenseIn($this->water);
+
+    expect(fn () => $this->categories->delete($this->home))
+        ->toThrow(FinanceException::class, 'La categoría «Hogar» tiene 2 movimientos activos:');
 });
 
 it('archives the tree instead of deleting it', function () {

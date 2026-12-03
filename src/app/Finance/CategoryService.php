@@ -130,7 +130,7 @@ class CategoryService
                     self::DELETE_REASSIGN => $this->reassign($category, $ids, $target),
                     self::DELETE_UNCATEGORIZE => Transaction::whereIn('category_id', $ids)->update(['category_id' => null]),
                     default => throw new FinanceException(
-                        "La categoría «{$category->name}» tiene {$active} movimientos activos: elige archivarla, reasignar sus movimientos o dejarlos sin categoría."
+                        "La categoría «{$category->name}» tiene ".($active === 1 ? '1 movimiento activo' : "{$active} movimientos activos").': elige archivarla, reasignar sus movimientos o dejarlos sin categoría.'
                     ),
                 };
             }
