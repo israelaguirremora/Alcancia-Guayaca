@@ -29,7 +29,7 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
             { pattern: /Windows/, name: 'Windows' },
         ].find(({ pattern }) => pattern.test(ua))?.name;
 
-        return [browser, os].filter(Boolean).join(' on ') || '';
+        return [browser, os].filter(Boolean).join(' en ') || '';
     });
 
     const [showForm, setShowForm] = useState(false);
@@ -59,15 +59,19 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
     if (!isSupported) {
         return (
             <div className="text-sm text-muted-foreground">
-                Passkeys are not supported in this browser.
+                Este navegador no admite llaves de acceso.
             </div>
         );
     }
 
     if (!showForm) {
         return (
-            <Button variant="outline" onClick={() => setShowForm(true)}>
-                Add passkey
+            <Button
+                variant="outline"
+                className="min-h-11 md:min-h-9"
+                onClick={() => setShowForm(true)}
+            >
+                Añadir llave de acceso
             </Button>
         );
     }
@@ -75,32 +79,45 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
     return (
         <form
             onSubmit={handleSubmit}
-            className="space-y-4 rounded-lg border border-border bg-muted/50 p-4"
+            className="space-y-4 rounded-lg border border-border bg-muted p-4"
         >
             <div className="grid gap-2">
-                <Label htmlFor="passkey-name">Passkey name</Label>
+                <Label htmlFor="passkey-name">Nombre de la llave</Label>
                 <Input
                     id="passkey-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g., MacBook Pro, iPhone"
-                    className="mt-1 block w-full border-foreground/20"
+                    placeholder="Por ejemplo: portátil, teléfono"
+                    className="mt-1 block min-h-11 w-full"
+                    aria-describedby="passkey-name-hint"
                     autoFocus
                 />
-                <p className="text-xs text-muted-foreground">
-                    A name helps you identify this passkey later.
+                <p
+                    id="passkey-name-hint"
+                    className="text-sm text-muted-foreground"
+                >
+                    Un nombre te ayuda a reconocer esta llave después.
                 </p>
             </div>
 
             {error && <InputError message={error} />}
 
             <div className="flex gap-2">
-                <Button type="submit" disabled={isLoading || !name.trim()}>
-                    {isLoading ? 'Registering...' : 'Register passkey'}
+                <Button
+                    type="submit"
+                    className="min-h-11 md:min-h-9"
+                    disabled={isLoading || !name.trim()}
+                >
+                    {isLoading ? 'Registrando…' : 'Registrar llave'}
                 </Button>
-                <Button type="button" variant="ghost" onClick={handleCancel}>
-                    Cancel
+                <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-11 md:min-h-9"
+                    onClick={handleCancel}
+                >
+                    Cancelar
                 </Button>
             </div>
         </form>
