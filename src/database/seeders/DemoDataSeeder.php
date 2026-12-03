@@ -9,17 +9,26 @@ use App\Finance\CategoryService;
 use App\Finance\FinanceClock;
 use App\Finance\Money;
 use App\Finance\Nature;
+use App\Finance\PaymentInput;
+use App\Finance\ScheduledPaymentService;
+use App\Finance\TemplateData;
 use App\Finance\TransactionService;
 use App\Models\Account;
 use App\Models\Category;
+use App\Models\PaymentTemplate;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
  * Invented demo data for local development only ("Demo …" names, no real
- * data). Additive and idempotent: does nothing when "Demo …" accounts
- * already exist, and never deletes anything. Not part of DatabaseSeeder.
+ * data). Additive and idempotent, in two independent blocks that never
+ * delete anything. Not part of DatabaseSeeder.
+ *
+ * - Accounts, categories and movements: skipped when "Demo …" accounts exist.
+ * - Scheduled payments: skipped when "Demo …" templates exist; aborts when
+ *   the demo accounts are missing. One template is due yesterday so there is
+ *   an overdue occurrence (on the 1st of a month it is due today instead).
  *
  * Run with: ./dev artisan db:seed --class=DemoDataSeeder
  */
@@ -29,6 +38,7 @@ class DemoDataSeeder extends Seeder
         private AccountService $accounts,
         private CategoryService $categories,
         private TransactionService $movements,
+        private ScheduledPaymentService $scheduled,
     ) {}
 
     public function run(): void
@@ -38,14 +48,79 @@ class DemoDataSeeder extends Seeder
         }
 
         if (Account::query()->where('name', 'like', 'Demo %')->exists()) {
-            $this->command?->info('Ya existen cuentas «Demo …»: no se crea nada.');
+            $this->command?->info('Ya existen cuentas «Demo …»: no se crean cuentas, categorías ni movimientos.');
+        } else {
+            DB::transaction(fn () => $this->seed());
+            $this->command?->info('Datos de demostración creados.');
+        }
+
+        if (PaymentTemplate::query()->where('name', 'like', 'Demo %')->exists()) {
+            $this->command?->info('Ya existen plantillas «Demo …»: no se crean pagos programados.');
 
             return;
         }
 
-        DB::transaction(fn () => $this->seed());
+        DB::transaction(fn () => $this->seedScheduled());
+        $this->command?->info('Pagos programados de demostración creados.');
+    }
 
-        $this->command?->info('Datos de demostración creados.');
+    /**
+     * Templates of every kind, a payment (history with verdict), a skipped
+     * occurrence and an overdue one. Everything goes through the services.
+     */
+    private function seedScheduled(): void
+    {
+        $accounts = [];
+
+        foreach (['Demo Ahorros', 'Demo Corriente', 'Demo Inversión', 'Demo Tarjeta'] as $name) {
+            $accounts[$name] = Account::query()->active()->where('name', $name)->first()
+                ?? throw new RuntimeException("Falta la cuenta de demostración «{$name}»: ejecuta primero el seeder con una base sin cuentas «Demo …» o créala a mano. No se crearon pagos programados.");
+        }
+
+        $today = FinanceClock::today();
+        $month = $today->startOfMonth()->toDateString();
+        $home = Category::query()->active()->where('name', 'Demo Hogar')->first();
+        $salary = Category::query()->active()->where('name', 'Demo Sueldo')->first();
+
+        $template = fn (string $name, string $kind, int $from, int $to, string $amount, array $extra = []) => $this->scheduled->create(new TemplateData(...[
+            'name' => $name,
+            'kind' => $kind,
+            'recurrence' => 'monthly',
+            'startsOn' => $month,
+            'dayFrom' => $from,
+            'dayTo' => $to,
+            'durationValue' => null,
+            'durationUnit' => null,
+            'amountMode' => 'fixed',
+            'amountMin' => Money::parse($amount),
+            'amountMax' => null,
+            ...$extra,
+        ]));
+
+        $water = $template('Demo Agua', 'expense', 15, 15, '40', [
+            'amountMode' => 'range', 'amountMax' => Money::parse('50'),
+            'account' => $accounts['Demo Corriente'], 'category' => $home, 'nature' => Nature::Necessary->value,
+        ]);
+        $template('Demo Universidad', 'expense', 5, 5, '250', [
+            'durationValue' => 4, 'durationUnit' => 'months', 'account' => $accounts['Demo Ahorros'], 'nature' => Nature::Necessary->value,
+        ]);
+        $template('Demo Quincena', 'income', 14, 17, '600', ['account' => $accounts['Demo Corriente'], 'category' => $salary]);
+        $template('Demo Sueldo', 'income', 29, 31, '1200', ['account' => $accounts['Demo Corriente'], 'category' => $salary]);
+        $contribution = $template('Demo Aporte', 'contribution', 20, 20, '100', ['account' => $accounts['Demo Inversión']]);
+        $template('Demo Seguro tarjeta', 'expense', 4, 4, '12.90', [
+            'account' => $accounts['Demo Tarjeta'], 'nature' => Nature::Necessary->value,
+        ]);
+
+        // Due yesterday: overdue (on the 1st of a month it is due today, so pending).
+        $yesterday = max(1, $today->day - 1);
+        $template('Demo Internet', 'expense', $yesterday, $yesterday, '35', [
+            'account' => $accounts['Demo Corriente'], 'nature' => Nature::Necessary->value,
+        ]);
+
+        $this->scheduled->pay($water, $month, new PaymentInput(
+            Money::parse('47.30'), $today, account: $accounts['Demo Corriente'], category: $home, nature: Nature::Necessary, note: 'Demo pago del agua',
+        ));
+        $this->scheduled->skip($contribution, $month, 'Demo aporte omitido este mes');
     }
 
     private function seed(): void
