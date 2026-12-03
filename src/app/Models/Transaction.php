@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Ownership\BelongsToUser;
 use App\Finance\Nature;
 use App\Finance\TransactionType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,6 +17,7 @@ use Illuminate\Support\Carbon;
  * rows (transfer_out and transfer_in) sharing the same transfer_id.
  *
  * @property int $id
+ * @property int $user_id
  * @property int $account_id
  * @property int|null $category_id
  * @property TransactionType $type
@@ -28,10 +30,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['account_id', 'category_id', 'type', 'amount_cents', 'occurred_on', 'nature', 'note', 'transfer_id'])]
+#[Fillable(['user_id', 'account_id', 'category_id', 'type', 'amount_cents', 'occurred_on', 'nature', 'note', 'transfer_id'])]
 class Transaction extends Model
 {
-    use SoftDeletes;
+    use BelongsToUser, SoftDeletes;
 
     protected function casts(): array
     {

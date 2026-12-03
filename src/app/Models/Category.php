@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Ownership\BelongsToUser;
 use App\Finance\CategoryKind;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,6 +16,7 @@ use Illuminate\Support\Carbon;
  * a child has the same kind as its parent.
  *
  * @property int $id
+ * @property int $user_id
  * @property string $name
  * @property CategoryKind $kind
  * @property int|null $parent_id
@@ -22,9 +24,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'kind', 'parent_id', 'archived_at'])]
+#[Fillable(['user_id', 'name', 'kind', 'parent_id', 'archived_at'])]
 class Category extends Model
 {
+    use BelongsToUser;
+
     protected function casts(): array
     {
         return [

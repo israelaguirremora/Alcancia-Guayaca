@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Ownership\BelongsToUser;
 use App\Finance\AmountMode;
 use App\Finance\DurationUnit;
 use App\Finance\Nature;
@@ -20,6 +21,7 @@ use Illuminate\Support\Carbon;
  * through App\Finance\ScheduledPaymentService.
  *
  * @property int $id
+ * @property int $user_id
  * @property string $name
  * @property PaymentKind $kind
  * @property Recurrence $recurrence
@@ -40,11 +42,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[Fillable([
+    'user_id',
     'name', 'kind', 'recurrence', 'starts_on', 'day_from', 'day_to', 'duration_value', 'duration_unit',
     'amount_mode', 'amount_min_cents', 'amount_max_cents', 'account_id', 'category_id', 'nature', 'alert_days_before', 'archived_at',
 ])]
 class PaymentTemplate extends Model
 {
+    use BelongsToUser;
+
     protected function casts(): array
     {
         return [

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Ownership\OwnerContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Explicit owner context (Owner::actAs): reset per request and job.
+        $this->app->scoped(OwnerContext::class);
     }
 
     /**

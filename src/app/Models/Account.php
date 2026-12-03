@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Ownership\BelongsToUser;
 use App\Finance\AccountType;
 use App\Finance\FinanceException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -15,6 +16,7 @@ use Illuminate\Support\Carbon;
  * stored: see App\Finance\BalanceCalculator.
  *
  * @property int $id
+ * @property int $user_id
  * @property string $name
  * @property AccountType $type
  * @property int $opening_balance_cents
@@ -23,9 +25,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'type', 'opening_balance_cents', 'counts_as_available', 'archived_at'])]
+#[Fillable(['user_id', 'name', 'type', 'opening_balance_cents', 'counts_as_available', 'archived_at'])]
 class Account extends Model
 {
+    use BelongsToUser;
+
     protected static function booted(): void
     {
         // The account type is fixed once the account exists.

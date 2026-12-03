@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Ownership\BelongsToUser;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,7 @@ use Illuminate\Support\Carbon;
  * App\Finance\CardBillingService.
  *
  * @property int $id
+ * @property int $user_id
  * @property int $account_id
  * @property int $cutoff_day
  * @property int $payment_due_day
@@ -20,9 +22,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['account_id', 'cutoff_day', 'payment_due_day', 'alert_days_before', 'effective_from'])]
+#[Fillable(['user_id', 'account_id', 'cutoff_day', 'payment_due_day', 'alert_days_before', 'effective_from'])]
 class CardBillingRule extends Model
 {
+    use BelongsToUser;
+
     protected function casts(): array
     {
         return [

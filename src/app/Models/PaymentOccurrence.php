@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Ownership\BelongsToUser;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,7 @@ use Illuminate\Support\Carbon;
  * App\Finance\ScheduledPaymentService.
  *
  * @property int $id
+ * @property int $user_id
  * @property int $payment_template_id
  * @property Carbon $period
  * @property Carbon|null $due_on_override
@@ -25,11 +27,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[Fillable([
+    'user_id',
     'payment_template_id', 'period', 'due_on_override', 'amount_min_cents_override',
     'amount_max_cents_override', 'note', 'skipped_at', 'transaction_id',
 ])]
 class PaymentOccurrence extends Model
 {
+    use BelongsToUser;
+
     protected function casts(): array
     {
         return [
