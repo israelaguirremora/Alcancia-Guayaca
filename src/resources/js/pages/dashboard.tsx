@@ -1,6 +1,9 @@
 import { Head, Link } from '@inertiajs/react';
 import {
+    CalendarClock,
     CircleAlert,
+    CircleHelp,
+    Clock,
     CreditCard,
     PiggyBank,
     TriangleAlert,
@@ -13,8 +16,11 @@ import type {
 import { DashboardCard, MonthlyBarChart } from '@/components/dashboard/charts';
 import { cn } from '@/lib/utils';
 import { index as accountsIndex } from '@/routes/accounts';
+import { index as scheduledIndex } from '@/routes/scheduled';
 
-type Payment = {
+type CardPayment = {
+    type: 'card';
+    key: string;
     account_id: number;
     name: string;
     has_rule: boolean;
@@ -26,6 +32,74 @@ type Payment = {
     debt_label: string;
     debt_formatted: string;
 };
+
+/** Occurrence of a scheduled payment (pending list of "Pagos programados"). */
+type OccurrencePayment = {
+    type: 'occurrence';
+    key: string;
+    name: string;
+    due_date: string;
+    kind_label: string;
+    status: 'pending' | 'overdue';
+    status_label: string;
+    date_label: string;
+    amount_label: string;
+    is_income: boolean;
+};
+
+type Payment = CardPayment | OccurrencePayment;
+
+/** Status as icon + text; the color never carries the meaning alone. */
+function OccurrenceStatus({ payment }: { payment: OccurrencePayment }) {
+    const overdue = payment.status === 'overdue';
+    const Icon = overdue
+        ? payment.is_income
+            ? CircleHelp
+            : CircleAlert
+        : Clock;
+
+    return (
+        <span
+            className={cn(
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm font-medium whitespace-nowrap',
+                overdue
+                    ? payment.is_income
+                        ? 'border-warning-line bg-warning-subtle text-warning-fg'
+                        : 'border-danger-line bg-danger-subtle text-danger-fg'
+                    : 'border-accent-line bg-accent-subtle text-accent-fg',
+            )}
+        >
+            <Icon className="size-4 shrink-0" aria-hidden="true" />
+            {payment.status_label}
+        </span>
+    );
+}
+
+function OccurrenceItem({ payment }: { payment: OccurrencePayment }) {
+    return (
+        <li className="flex items-start gap-3 rounded-lg border border-border p-3">
+            <CalendarClock
+                className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium">{payment.name}</p>
+                    <OccurrenceStatus payment={payment} />
+                </div>
+                <p className="text-sm">
+                    {payment.kind_label} · {payment.date_label}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                    Monto:{' '}
+                    <span className="font-semibold text-foreground tabular-nums">
+                        {payment.amount_label}
+                    </span>
+                </p>
+            </div>
+        </li>
+    );
+}
 
 type Alert = { level: 'warning' | 'danger'; title: string; message: string };
 
@@ -133,68 +207,84 @@ export default function Dashboard({
                 <DashboardCard title="Pagos próximos">
                     {payments.length === 0 ? (
                         <EmptyState>
-                            No tienes tarjetas de crédito activas.
+                            No tienes tarjetas de crédito activas ni pagos
+                            programados pendientes.
                         </EmptyState>
                     ) : (
                         <ul className="grid gap-3">
-                            {payments.map((payment) => (
-                                <li
-                                    key={payment.account_id}
-                                    className="flex items-start gap-3 rounded-lg border border-border p-3"
-                                >
-                                    <CreditCard
-                                        className="mt-0.5 size-5 shrink-0 text-muted-foreground"
-                                        aria-hidden="true"
+                            {payments.map((payment) =>
+                                payment.type === 'occurrence' ? (
+                                    <OccurrenceItem
+                                        key={payment.key}
+                                        payment={payment}
                                     />
-                                    <div className="min-w-0 flex-1">
-                                        <p className="font-medium">
-                                            {payment.name}
-                                        </p>
-                                        {!payment.has_debt ? (
-                                            <>
-                                                <p className="text-sm">
-                                                    Sin pago pendiente
-                                                </p>
-                                                {payment.debt_label ===
-                                                    'Saldo a favor' && (
+                                ) : (
+                                    <li
+                                        key={payment.key}
+                                        className="flex items-start gap-3 rounded-lg border border-border p-3"
+                                    >
+                                        <CreditCard
+                                            className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+                                            aria-hidden="true"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-medium">
+                                                {payment.name}
+                                            </p>
+                                            {!payment.has_debt ? (
+                                                <>
+                                                    <p className="text-sm">
+                                                        Sin pago pendiente
+                                                    </p>
+                                                    {payment.debt_label ===
+                                                        'Saldo a favor' && (
+                                                        <p className="text-sm text-muted-foreground">
+                                                            Saldo a favor:{' '}
+                                                            <span className="font-semibold text-foreground tabular-nums">
+                                                                {
+                                                                    payment.debt_formatted
+                                                                }
+                                                            </span>
+                                                        </p>
+                                                    )}
+                                                    {!payment.has_rule && (
+                                                        <NoRuleNotice />
+                                                    )}
+                                                </>
+                                            ) : payment.has_rule ? (
+                                                <>
+                                                    <p className="text-sm">
+                                                        {payment.days_label} ·{' '}
+                                                        {payment.due_label}
+                                                    </p>
                                                     <p className="text-sm text-muted-foreground">
-                                                        Saldo a favor:{' '}
+                                                        {payment.debt_label}:{' '}
                                                         <span className="font-semibold text-foreground tabular-nums">
                                                             {
                                                                 payment.debt_formatted
                                                             }
                                                         </span>
                                                     </p>
-                                                )}
-                                                {!payment.has_rule && (
-                                                    <NoRuleNotice />
-                                                )}
-                                            </>
-                                        ) : payment.has_rule ? (
-                                            <>
-                                                <p className="text-sm">
-                                                    {payment.days_label} ·{' '}
-                                                    {payment.due_label}
-                                                </p>
-                                                <p className="text-sm text-muted-foreground">
-                                                    {payment.debt_label}:{' '}
-                                                    <span className="font-semibold text-foreground tabular-nums">
-                                                        {payment.debt_formatted}
-                                                    </span>
-                                                </p>
-                                            </>
-                                        ) : (
-                                            <NoRuleNotice />
-                                        )}
-                                    </div>
-                                </li>
-                            ))}
+                                                </>
+                                            ) : (
+                                                <NoRuleNotice />
+                                            )}
+                                        </div>
+                                    </li>
+                                ),
+                            )}
                         </ul>
                     )}
                     <p className="text-xs text-muted-foreground">
                         La deuda actual es el saldo de hoy de la tarjeta, no el
                         monto del estado de cuenta.
                     </p>
+                    <Link
+                        href={scheduledIndex()}
+                        className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-accent-fg underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"
+                    >
+                        Ver todos los pagos programados
+                    </Link>
                 </DashboardCard>
 
                 <DashboardCard title="Alertas">

@@ -8,9 +8,14 @@ use App\Finance\CardBillingService;
 use App\Finance\FinanceClock;
 use App\Finance\Money;
 use App\Finance\Nature;
+use App\Finance\Occurrence;
+use App\Finance\OccurrenceStatus;
+use App\Finance\PaymentKind;
+use App\Finance\ScheduledPaymentService;
 use App\Finance\TransactionType;
 use App\Models\Account;
 use App\Models\Transaction;
+use App\Presenters\ScheduledPaymentPresenter;
 use App\Support\SpanishDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -24,9 +29,14 @@ class DashboardQuery
 {
     private const UNCLASSIFIED = 'unclassified';
 
+    /** Scheduled occurrences shown among the upcoming payments. */
+    public const UPCOMING_OCCURRENCES = 6;
+
     public function __construct(
         private BalanceService $balances,
         private CardBillingService $billing,
+        private ScheduledPaymentService $scheduled,
+        private ScheduledPaymentPresenter $scheduledPresenter,
     ) {}
 
     /**
@@ -39,6 +49,7 @@ class DashboardQuery
 
         $accounts = Account::query()->active()->orderBy('name')->orderBy('id')->get();
         $balances = $this->balances->balancesCents($accounts);
+        $pending = $this->scheduled->pending($today);
 
         return [
             'months' => array_map(fn (CarbonImmutable $month) => [
@@ -48,8 +59,11 @@ class DashboardQuery
             ], $months),
             'expenses' => $this->expenses($months),
             'income' => $this->income($months),
-            'payments' => $this->payments($accounts, $balances, $today),
-            'alerts' => $this->alerts($accounts, $balances, $today),
+            'payments' => $this->payments($accounts, $balances, $today, $pending),
+            'alerts' => [
+                ...$this->alerts($accounts, $balances, $today),
+                ...$this->occurrenceAlerts($pending, $today),
+            ],
             'savings' => $this->savings($accounts, $balances),
         ];
     }
@@ -123,13 +137,15 @@ class DashboardQuery
      * Next payment due date of every active card, with its current debt
      * (not the statement amount). Cards with debt come first (soonest due
      * date first), then cards without debt ("Sin pago pendiente"), then cards
-     * without a billing rule.
+     * without a billing rule. The UPCOMING_OCCURRENCES nearest occurrences of
+     * the scheduled payments pending list are mixed in by due date.
      *
      * @param  Collection<int, Account>  $accounts
      * @param  array<int, int>  $balances
+     * @param  list<Occurrence>  $pending
      * @return list<array<string, mixed>>
      */
-    private function payments(Collection $accounts, array $balances, CarbonImmutable $today): array
+    private function payments(Collection $accounts, array $balances, CarbonImmutable $today, array $pending): array
     {
         $payments = $accounts
             ->filter(fn (Account $account) => $account->isCreditCard())
@@ -139,6 +155,8 @@ class DashboardQuery
                 $days = $due === null ? null : (int) $today->diffInDays($due);
 
                 return [
+                    'type' => 'card',
+                    'key' => 'card-'.$card->id,
                     'account_id' => $card->id,
                     'name' => $card->name,
                     'has_rule' => $due !== null,
@@ -153,6 +171,25 @@ class DashboardQuery
             })
             ->values()
             ->all();
+
+        foreach (array_slice($pending, 0, self::UPCOMING_OCCURRENCES) as $occurrence) {
+            $row = $this->scheduledPresenter->pendingRow($occurrence, $today);
+
+            $payments[] = [
+                'type' => 'occurrence',
+                'key' => 'occurrence-'.$row['key'],
+                'name' => $row['name'],
+                'has_rule' => true,
+                'has_debt' => true,
+                'due_date' => $row['due_on'],
+                'kind_label' => $row['kind_label'],
+                'status' => $row['status'],
+                'status_label' => $row['status_label'],
+                'date_label' => $row['date_label'],
+                'amount_label' => $row['amount_label'],
+                'is_income' => $occurrence->template->kind === PaymentKind::Income,
+            ];
+        }
 
         usort($payments, fn (array $a, array $b) => [$a['due_date'] === null, ! $a['has_debt'], $a['due_date'], $a['name']]
             <=> [$b['due_date'] === null, ! $b['has_debt'], $b['due_date'], $b['name']]);
@@ -203,6 +240,42 @@ class DashboardQuery
                     'message' => 'Saldo '.Money::fromCents($balance)->format().'.',
                 ];
             }
+        }
+
+        return $alerts;
+    }
+
+    /**
+     * Rule (c): an overdue occurrence of a scheduled expense or contribution,
+     * or an unconfirmed income. One alert per occurrence, oldest first.
+     *
+     * @param  list<Occurrence>  $pending
+     * @return list<array<string, string>>
+     */
+    private function occurrenceAlerts(array $pending, CarbonImmutable $today): array
+    {
+        $alerts = [];
+
+        foreach ($pending as $occurrence) {
+            if ($occurrence->status !== OccurrenceStatus::Overdue) {
+                continue;
+            }
+
+            $row = $this->scheduledPresenter->pendingRow($occurrence, $today);
+            $income = $occurrence->template->kind === PaymentKind::Income;
+            $period = mb_strtolower($row['period_label']);
+
+            $alerts[] = $income
+                ? [
+                    'level' => 'warning',
+                    'title' => "{$row['name']} ({$period}): sin confirmar",
+                    'message' => "{$row['date_label']}. Monto {$row['amount_label']}. Regístralo en Pagos programados.",
+                ]
+                : [
+                    'level' => 'danger',
+                    'title' => "{$row['name']} ({$period}): ".mb_strtolower($row['date_label']),
+                    'message' => 'Monto '.$row['amount_label'].'. Regístralo u omítelo en Pagos programados.',
+                ];
         }
 
         return $alerts;
