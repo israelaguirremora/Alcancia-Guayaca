@@ -362,3 +362,17 @@ it('offers only active investment accounts as the destination of a contribution'
             ->where('pending.1.pay.to_account_ids', [$fund->id])
             ->where('pending.1.pay.values.to_account_id', $fund->id));
 });
+
+it('marks fixed amounts so the payment modal locks them', function () {
+    httpTemplate(['name' => 'Fijo', 'amountMode' => 'fixed', 'amountMax' => null, 'dayFrom' => 10, 'dayTo' => 10]);
+    httpTemplate(['name' => 'Rango']);
+
+    $this->get(route('scheduled.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pending.0.name', 'Fijo')
+            ->where('pending.0.pay.is_fixed', true)
+            ->where('pending.0.pay.values.amount', '40.00')
+            ->where('pending.1.name', 'Rango')
+            ->where('pending.1.pay.is_fixed', false)
+            ->where('pending.1.pay.values.amount', ''));
+});

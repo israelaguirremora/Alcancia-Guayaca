@@ -107,6 +107,8 @@ export type OccurrenceStatusValue = 'paid' | 'skipped' | 'pending' | 'overdue';
 /** Movement modal in "pay an occurrence" mode (prefilled by the server). */
 export type OccurrencePay = {
     title: string;
+    /** Fixed amount: the field is read-only until "Pagué otro monto". */
+    is_fixed: boolean;
     amount_hint: string;
     /** Contributions: the only accounts allowed in "Hacia" (active investment). */
     to_account_ids: number[] | null;

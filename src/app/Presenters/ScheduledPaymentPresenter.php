@@ -186,6 +186,8 @@ class ScheduledPaymentPresenter
 
         return [
             'title' => "Registrar pago: {$template->name}",
+            // Fixed amount: the modal locks the amount until "Pagué otro monto".
+            'is_fixed' => $fixed,
             // A contribution only goes to an active investment account.
             'to_account_ids' => $type === 'transfer' ? $this->investmentAccountIds() : null,
             'amount_hint' => $fixed

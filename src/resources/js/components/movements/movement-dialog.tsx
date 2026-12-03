@@ -276,6 +276,8 @@ function MovementForm({
     const errors = formErrors(form.errors);
     const type = form.data.type;
     const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+    const [otherAmount, setOtherAmount] = useState(false);
+    const [amountStatus, setAmountStatus] = useState('');
 
     const nonCards = data.accounts.filter((account) => !account.is_credit_card);
     // Paying a contribution: only active investment accounts (the server
@@ -402,6 +404,29 @@ function MovementForm({
     const typeLabel =
         TYPES.find((option) => option.value === type)?.label ?? '';
 
+    // Paying a fixed amount: read-only (still submitted) until the user says
+    // they paid another amount; going back restores the expected amount.
+    const fixedAmount = paying?.pay.is_fixed ? paying.pay.values.amount : null;
+    const amountLocked = fixedAmount !== null && !otherAmount;
+
+    const toggleOtherAmount = () => {
+        if (fixedAmount === null) {
+            return;
+        }
+
+        if (otherAmount) {
+            setOtherAmount(false);
+            form.setData('amount', fixedAmount);
+            setAmountStatus(`Se restauró el monto fijo: ${fixedAmount}.`);
+
+            return;
+        }
+
+        setOtherAmount(true);
+        setAmountStatus('Monto desbloqueado: escribe el monto que pagaste.');
+        amountRef.current?.focus();
+    };
+
     const fields = (
         <>
             <FormError message={errors.form} />
@@ -411,9 +436,11 @@ function MovementForm({
                 label="Monto (USD)"
                 error={errors.amount}
                 hint={
-                    paying
-                        ? `${paying.pay.amount_hint} ${AMOUNT_HINT}`
-                        : AMOUNT_HINT
+                    fixedAmount !== null
+                        ? `${paying?.pay.amount_hint} Monto fijo. Si pagaste otro monto (multa, recargo, descuento), usa «Pagué otro monto». ${AMOUNT_HINT}`
+                        : paying
+                          ? `${paying.pay.amount_hint} ${AMOUNT_HINT}`
+                          : AMOUNT_HINT
                 }
             >
                 <NumericInput
@@ -421,12 +448,32 @@ function MovementForm({
                     id="movement-amount"
                     kind="money"
                     placeholder="0.00"
-                    className="h-11 md:h-10"
+                    className="h-11 read-only:bg-muted md:h-10"
+                    readOnly={amountLocked}
                     value={form.data.amount}
                     onValueChange={(value) => form.setData('amount', value)}
                     {...describedBy('movement-amount', errors.amount, true)}
                 />
             </Field>
+
+            {fixedAmount !== null && (
+                <div className="grid gap-1">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11 justify-self-start md:min-h-9"
+                        aria-controls="movement-amount"
+                        onClick={toggleOtherAmount}
+                    >
+                        {otherAmount
+                            ? 'Volver al monto fijo'
+                            : 'Pagué otro monto'}
+                    </Button>
+                    <p aria-live="polite" className="sr-only">
+                        {amountStatus}
+                    </p>
+                </div>
+            )}
 
             {type === 'transfer' ? (
                 <>
