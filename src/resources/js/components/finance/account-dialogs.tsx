@@ -19,11 +19,23 @@ import {
     formErrors,
     NativeSelect,
 } from '@/components/finance/form-fields';
+import {
+    NumericInput,
+    sanitizeMoney,
+} from '@/components/finance/numeric-input';
 import { archive, store, update } from '@/routes/accounts';
 import type { AccountRow, AccountTypeOption } from '@/types/finance';
 
 const CARD = 'credit_card';
 const CHECKING = 'checking';
+
+/**
+ * Whether the opening balance may start with "-": only checking accounts
+ * (a card's field is the initial debt, typed as a positive number).
+ */
+function allowsNegativeOpening(type: string): boolean {
+    return type === CHECKING;
+}
 
 /** Help for the opening balance, by account type (added to AMOUNT_HINT). */
 function openingBalanceHint(type: string): string {
@@ -61,21 +73,15 @@ function BillingInputs({
     const fields: {
         key: keyof BillingFields;
         label: string;
-        min: number;
-        max: number;
     }[] = [
-        { key: 'cutoff_day', label: 'Día de corte', min: 1, max: 31 },
+        { key: 'cutoff_day', label: 'Día de corte' },
         {
             key: 'payment_due_day',
             label: 'Día límite de pago',
-            min: 1,
-            max: 31,
         },
         {
             key: 'alert_days_before',
             label: 'Avisar N días antes',
-            min: 0,
-            max: 30,
         },
     ];
 
@@ -88,17 +94,13 @@ function BillingInputs({
                     label={field.label}
                     error={errors[field.key]}
                 >
-                    <Input
+                    <NumericInput
+                        kind="integer"
+                        maxDigits={2}
                         id={`account-${field.key}`}
-                        type="number"
-                        inputMode="numeric"
-                        min={field.min}
-                        max={field.max}
                         className="h-10"
                         value={data[field.key]}
-                        onChange={(event) =>
-                            setData(field.key, event.target.value)
-                        }
+                        onValueChange={(value) => setData(field.key, value)}
                         {...describedBy(
                             `account-${field.key}`,
                             errors[field.key],
@@ -134,6 +136,11 @@ export function CreateAccountDialog({
             ...data,
             type: value,
             counts_as_available: option?.counts_as_available_default ?? true,
+            // Drop a "-" the new type does not allow.
+            opening_balance: sanitizeMoney(
+                data.opening_balance,
+                allowsNegativeOpening(value),
+            ),
         }));
     };
 
@@ -222,19 +229,17 @@ export function CreateAccountDialog({
                         error={errors.opening_balance}
                         hint={`${openingBalanceHint(form.data.type)} ${AMOUNT_HINT}`}
                     >
-                        <Input
+                        <NumericInput
+                            kind="money"
+                            allowNegative={allowsNegativeOpening(
+                                form.data.type,
+                            )}
                             id="account-opening"
-                            type="text"
-                            inputMode="decimal"
-                            autoComplete="off"
                             className="h-10"
                             placeholder="0.00"
                             value={form.data.opening_balance}
-                            onChange={(event) =>
-                                form.setData(
-                                    'opening_balance',
-                                    event.target.value,
-                                )
+                            onValueChange={(value) =>
+                                form.setData('opening_balance', value)
                             }
                             {...describedBy(
                                 'account-opening',

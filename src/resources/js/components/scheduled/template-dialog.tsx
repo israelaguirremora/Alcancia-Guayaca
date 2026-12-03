@@ -10,6 +10,7 @@ import {
     formErrors,
     NativeSelect,
 } from '@/components/finance/form-fields';
+import { NumericInput } from '@/components/finance/numeric-input';
 import { AccountCombobox } from '@/components/movements/account-combobox';
 import { Button } from '@/components/ui/button';
 import {
@@ -463,19 +464,14 @@ function TemplateForm({
                                 label="Cantidad"
                                 error={errors.duration_value}
                             >
-                                <Input
+                                <NumericInput
                                     id="template-duration-value"
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={1}
-                                    max={999}
+                                    kind="integer"
+                                    maxDigits={3}
                                     className="h-11 md:h-10"
                                     value={data.duration_value}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'duration_value',
-                                            event.target.value,
-                                        )
+                                    onValueChange={(value) =>
+                                        form.setData('duration_value', value)
                                     }
                                     {...describedBy(
                                         'template-duration-value',
@@ -546,16 +542,14 @@ function TemplateForm({
                         }
                         error={errors.amount_min}
                     >
-                        <Input
+                        <NumericInput
                             id="template-amount-min"
-                            type="text"
-                            inputMode="decimal"
-                            autoComplete="off"
+                            kind="money"
                             placeholder="0.00"
                             className="h-11 md:h-10"
                             value={data.amount_min}
-                            onChange={(event) =>
-                                form.setData('amount_min', event.target.value)
+                            onValueChange={(value) =>
+                                form.setData('amount_min', value)
                             }
                             aria-invalid={errors.amount_min ? true : undefined}
                             aria-describedby={[
@@ -574,19 +568,14 @@ function TemplateForm({
                             label="Hasta (USD)"
                             error={errors.amount_max}
                         >
-                            <Input
+                            <NumericInput
                                 id="template-amount-max"
-                                type="text"
-                                inputMode="decimal"
-                                autoComplete="off"
+                                kind="money"
                                 placeholder="0.00"
                                 className="h-11 md:h-10"
                                 value={data.amount_max}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'amount_max',
-                                        event.target.value,
-                                    )
+                                onValueChange={(value) =>
+                                    form.setData('amount_max', value)
                                 }
                                 aria-invalid={
                                     errors.amount_max ? true : undefined
@@ -629,16 +618,14 @@ function TemplateForm({
                     </legend>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field id="template-day-from" label="Desde el día">
-                            <Input
+                            <NumericInput
                                 id="template-day-from"
-                                type="number"
-                                inputMode="numeric"
-                                min={1}
-                                max={31}
+                                kind="integer"
+                                maxDigits={2}
                                 className="h-11 md:h-10"
                                 value={data.day_from}
-                                onChange={(event) =>
-                                    form.setData('day_from', event.target.value)
+                                onValueChange={(value) =>
+                                    form.setData('day_from', value)
                                 }
                                 aria-invalid={
                                     errors.day_from ? true : undefined
@@ -647,16 +634,14 @@ function TemplateForm({
                             />
                         </Field>
                         <Field id="template-day-to" label="Hasta el día">
-                            <Input
+                            <NumericInput
                                 id="template-day-to"
-                                type="number"
-                                inputMode="numeric"
-                                min={1}
-                                max={31}
+                                kind="integer"
+                                maxDigits={2}
                                 className="h-11 md:h-10"
                                 value={data.day_to}
-                                onChange={(event) =>
-                                    form.setData('day_to', event.target.value)
+                                onValueChange={(value) =>
+                                    form.setData('day_to', value)
                                 }
                                 aria-invalid={errors.day_to ? true : undefined}
                                 aria-describedby={daysDescribedBy}
@@ -684,17 +669,13 @@ function TemplateForm({
                     error={errors.day_to ?? errors.day_from}
                     hint="Un día 31 en un mes más corto se toma como el último día del mes."
                 >
-                    <Input
+                    <NumericInput
                         id="template-day-to"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={31}
+                        kind="integer"
+                        maxDigits={2}
                         className="h-11 md:h-10"
                         value={data.day_to}
-                        onChange={(event) =>
-                            form.setData('day_to', event.target.value)
-                        }
+                        onValueChange={(value) => form.setData('day_to', value)}
                         {...describedBy(
                             'template-day-to',
                             errors.day_to ?? errors.day_from,

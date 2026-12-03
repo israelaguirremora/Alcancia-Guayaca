@@ -25,6 +25,7 @@ import {
     FormError,
     formErrors,
 } from '@/components/finance/form-fields';
+import { NumericInput } from '@/components/finance/numeric-input';
 import { useMovementDialog } from '@/components/movements/movement-dialog';
 import type { TemplateDialogMode } from '@/components/scheduled/template-dialog';
 import { TemplateDialog } from '@/components/scheduled/template-dialog';
@@ -596,18 +597,13 @@ function AdjustDialog({
                             }
                             error={errors.amount_min}
                         >
-                            <Input
+                            <NumericInput
                                 id="adjust-min"
-                                type="text"
-                                inputMode="decimal"
-                                autoComplete="off"
+                                kind="money"
                                 className="h-11 md:h-10"
                                 value={form.data.amount_min}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'amount_min',
-                                        event.target.value,
-                                    )
+                                onValueChange={(value) =>
+                                    form.setData('amount_min', value)
                                 }
                                 aria-invalid={
                                     errors.amount_min ? true : undefined
@@ -626,18 +622,13 @@ function AdjustDialog({
                                 label="Hasta (USD)"
                                 error={errors.amount_max}
                             >
-                                <Input
+                                <NumericInput
                                     id="adjust-max"
-                                    type="text"
-                                    inputMode="decimal"
-                                    autoComplete="off"
+                                    kind="money"
                                     className="h-11 md:h-10"
                                     value={form.data.amount_max}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'amount_max',
-                                            event.target.value,
-                                        )
+                                    onValueChange={(value) =>
+                                        form.setData('amount_max', value)
                                     }
                                     aria-invalid={
                                         errors.amount_max ? true : undefined

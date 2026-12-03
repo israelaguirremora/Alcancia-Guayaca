@@ -22,6 +22,7 @@ import {
     formErrors,
     NativeSelect,
 } from '@/components/finance/form-fields';
+import { NumericInput } from '@/components/finance/numeric-input';
 import { AccountCombobox } from '@/components/movements/account-combobox';
 import { Button } from '@/components/ui/button';
 import {
@@ -408,18 +409,14 @@ function MovementForm({
                         : AMOUNT_HINT
                 }
             >
-                <Input
+                <NumericInput
                     ref={amountRef}
                     id="movement-amount"
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
+                    kind="money"
                     placeholder="0.00"
                     className="h-11 md:h-10"
                     value={form.data.amount}
-                    onChange={(event) =>
-                        form.setData('amount', event.target.value)
-                    }
+                    onValueChange={(value) => form.setData('amount', value)}
                     {...describedBy('movement-amount', errors.amount, true)}
                 />
             </Field>
