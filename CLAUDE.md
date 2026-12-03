@@ -53,7 +53,7 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 8. **Memoria:** no guardar información del proyecto en memorias ni en archivos fuera del repositorio. Lo que valga la pena conservar va en `CLAUDE.md` o en `CHANGELOG.md`.
 
 ## Idioma
-Código, comentarios y mensajes de commit en inglés. Interfaz de usuario, `CLAUDE.md` y `CHANGELOG.md` en español.
+Código y comentarios en inglés. Mensajes de commit en español (pedido explícito del usuario). Interfaz de usuario, `CLAUDE.md` y `CHANGELOG.md` en español.
 
 ## Entorno
 Todo se opera con el script `./dev`. SELinux está en Enforcing: el código se monta con `:Z` solo en la carpeta del proyecto. Los contenedores de PHP y Node corren con el UID/GID del usuario (keep-id). PostgreSQL nunca publica puertos al host.
