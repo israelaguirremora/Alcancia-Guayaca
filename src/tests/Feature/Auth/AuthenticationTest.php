@@ -73,5 +73,7 @@ test('users are rate limited', function () {
         'password' => 'wrong-password',
     ]);
 
-    $response->assertTooManyRequests();
+    // The login limiter answers with a Spanish form error, not a 429 page.
+    $response->assertSessionHasErrors('email');
+    $this->assertGuest();
 });
