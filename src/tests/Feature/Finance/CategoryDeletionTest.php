@@ -6,8 +6,12 @@ use App\Finance\CategoryService;
 use App\Finance\FinanceException;
 use App\Finance\Nature;
 use App\Finance\TransactionService;
+use App\Finance\Money;
+use App\Finance\ScheduledPaymentService;
+use App\Finance\TemplateData;
 use App\Models\Account;
 use App\Models\Category;
+use App\Models\PaymentTemplate;
 use App\Models\Transaction;
 use App\Models\User;
 
@@ -29,7 +33,7 @@ function expenseIn(Category $category, string $amount = '5'): Transaction
 }
 
 it('deletes a parent with its children when there are no movements', function () {
-    expect($this->categories->deletionSummary($this->home))->toBe(['children' => 2, 'active_movements' => 0]);
+    expect($this->categories->deletionSummary($this->home))->toBe(['children' => 2, 'active_movements' => 0, 'templates' => 0, 'active_templates' => 0, 'archived_templates' => 0]);
 
     expect($this->categories->delete($this->home))->toBeTrue();
 
@@ -38,7 +42,7 @@ it('deletes a parent with its children when there are no movements', function ()
 });
 
 it('deletes a child alone', function () {
-    expect($this->categories->deletionSummary($this->power))->toBe(['children' => 0, 'active_movements' => 0]);
+    expect($this->categories->deletionSummary($this->power))->toBe(['children' => 0, 'active_movements' => 0, 'templates' => 0, 'active_templates' => 0, 'archived_templates' => 0]);
 
     $this->categories->delete($this->power);
 
@@ -139,7 +143,7 @@ describe('http', function () {
 
         $this->getJson(route('categories.deletion', $this->home))
             ->assertOk()
-            ->assertExactJson(['children' => 2, 'active_movements' => 1]);
+            ->assertExactJson(['children' => 2, 'active_movements' => 1, 'templates' => 0, 'active_templates' => 0, 'archived_templates' => 0]);
     });
 
     it('asks for a way out and a target through the endpoint', function () {
@@ -175,3 +179,55 @@ it('redirects guests to login on the delete routes', function (string $method, s
     ['GET', 'categories.deletion'],
     ['DELETE', 'categories.destroy'],
 ]);
+
+// --- Scheduled payment templates using the category ---
+
+function templateIn(Category $category, string $name): PaymentTemplate
+{
+    return app(ScheduledPaymentService::class)->create(new TemplateData(
+        name: $name, kind: 'expense', recurrence: 'monthly', startsOn: '2026-11-01', dayFrom: 15, dayTo: 15,
+        durationValue: null, durationUnit: null, amountMode: 'fixed', amountMin: Money::parse('10'), amountMax: null,
+        category: $category,
+    ));
+}
+
+it('counts the active and archived templates of the tree in the summary', function () {
+    templateIn($this->power, 'Luz');
+    app(ScheduledPaymentService::class)->archive(templateIn($this->home, 'Vieja'));
+    templateIn($this->food, 'Fuera');
+
+    expect($this->categories->deletionSummary($this->home))->toMatchArray([
+        'templates' => 2, 'active_templates' => 1, 'archived_templates' => 1,
+    ]);
+});
+
+it('moves the templates to the target when reassigning', function () {
+    expenseIn($this->power);
+    $template = templateIn($this->water, 'Agua');
+
+    $this->categories->delete($this->home, CategoryService::DELETE_REASSIGN, $this->food);
+
+    expect($template->refresh()->category_id)->toBe($this->food->id);
+});
+
+it('leaves the templates without category when uncategorizing or deleting directly', function (bool $withMovements) {
+    if ($withMovements) {
+        expenseIn($this->power);
+    }
+
+    $template = templateIn($this->power, 'Luz');
+
+    $this->categories->delete($this->home, $withMovements ? CategoryService::DELETE_UNCATEGORIZE : null);
+
+    expect($template->refresh()->category_id)->toBeNull()
+        ->and(Category::whereKey($this->home->id)->exists())->toBeFalse();
+})->with(['uncategorize' => [true], 'no movements' => [false]]);
+
+it('does not touch the templates when archiving', function () {
+    expenseIn($this->power);
+    $template = templateIn($this->power, 'Luz');
+
+    $this->categories->delete($this->home, CategoryService::DELETE_ARCHIVE);
+
+    expect($template->refresh()->category_id)->toBe($this->power->id);
+});

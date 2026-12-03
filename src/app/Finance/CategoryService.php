@@ -3,6 +3,7 @@
 namespace App\Finance;
 
 use App\Models\Category;
+use App\Models\PaymentTemplate;
 use App\Models\Transaction;
 use Illuminate\Support\Facades\DB;
 
@@ -87,18 +88,24 @@ class CategoryService
     }
 
     /**
-     * What deleting a category would affect: its children and the active
-     * (not soft deleted) movements of the whole tree.
+     * What deleting a category would affect: its children, the active (not
+     * soft deleted) movements of the whole tree, and the scheduled payment
+     * templates (active and archived) that use it.
      *
-     * @return array{children: int, active_movements: int}
+     * @return array{children: int, active_movements: int, templates: int, active_templates: int, archived_templates: int}
      */
     public function deletionSummary(Category $category): array
     {
         $ids = $this->treeIds($category);
+        $active = PaymentTemplate::whereIn('category_id', $ids)->whereNull('archived_at')->count();
+        $archived = PaymentTemplate::whereIn('category_id', $ids)->whereNotNull('archived_at')->count();
 
         return [
             'children' => count($ids) - 1,
             'active_movements' => Transaction::whereIn('category_id', $ids)->count(),
+            'templates' => $active + $archived,
+            'active_templates' => $active,
+            'archived_templates' => $archived,
         ];
     }
 
@@ -107,9 +114,12 @@ class CategoryService
      * child alone. Soft deleted movements of the tree lose their category.
      *
      * When the tree has active movements one way out is required:
-     * - archive: archive instead of deleting (children too);
-     * - reassign: move them to $target (same kind, active, outside the tree), then delete;
+     * - archive: archive instead of deleting (children too); templates untouched;
+     * - reassign: move them, and the scheduled payment templates, to $target
+     *   (same kind, active, outside the tree), then delete;
      * - uncategorize: leave them without category, then delete.
+     * Whenever the tree is deleted, the templates still using it are left
+     * without category.
      *
      * Returns false when the category was archived instead of deleted.
      */
@@ -136,6 +146,7 @@ class CategoryService
             }
 
             Transaction::onlyTrashed()->whereIn('category_id', $ids)->update(['category_id' => null]);
+            PaymentTemplate::whereIn('category_id', $ids)->update(['category_id' => null]);
 
             // Children first: parent_id restricts deleting a parent with children.
             Category::whereIn('id', $ids)->whereKeyNot($category->id)->delete();
@@ -167,6 +178,7 @@ class CategoryService
         }
 
         Transaction::whereIn('category_id', $ids)->update(['category_id' => $target->id]);
+        PaymentTemplate::whereIn('category_id', $ids)->update(['category_id' => $target->id]);
     }
 
     /**

@@ -269,7 +269,13 @@ export function ArchiveCategoryDialog({
     );
 }
 
-type DeletionSummary = { children: number; active_movements: number };
+type DeletionSummary = {
+    children: number;
+    active_movements: number;
+    templates: number;
+    active_templates: number;
+    archived_templates: number;
+};
 
 const RESOLUTIONS = [
     {
@@ -341,6 +347,18 @@ export function DeleteCategoryDialog({
     const hasMovements = movements > 0;
     const resolution = form.data.resolution;
     const movementsText = `${movements} ${movements === 1 ? 'movimiento activo' : 'movimientos activos'}`;
+    const templates = summary?.templates ?? 0;
+    const templatesText = `${templates} ${templates === 1 ? 'pago programado' : 'pagos programados'} (${summary?.active_templates ?? 0} ${summary?.active_templates === 1 ? 'activo' : 'activos'}, ${summary?.archived_templates ?? 0} ${summary?.archived_templates === 1 ? 'archivado' : 'archivados'})`;
+    // What happens to the templates with the chosen way out.
+    const templatesEffect = !hasMovements
+        ? 'Al borrarla, quedarán sin categoría.'
+        : resolution === 'archive'
+          ? 'Al archivarla, no cambian.'
+          : resolution === 'reassign'
+            ? 'Pasarán a la categoría elegida, como los movimientos.'
+            : resolution === 'uncategorize'
+              ? 'Quedarán sin categoría, como los movimientos.'
+              : 'Elige qué hacer con los movimientos para ver qué pasa con ellos.';
     const blocked =
         summary === null ||
         form.processing ||
@@ -393,6 +411,15 @@ export function DeleteCategoryDialog({
                         <div className="rounded-lg border border-warning-line bg-warning-subtle px-3 py-2 text-sm text-warning-fg">
                             Borrar esta categoría también borra sus
                             subcategorías ({summary.children}).
+                        </div>
+                    )}
+
+                    {summary !== null && templates > 0 && (
+                        <div
+                            aria-live="polite"
+                            className="rounded-lg border border-warning-line bg-warning-subtle px-3 py-2 text-sm text-warning-fg"
+                        >
+                            La usan {templatesText}. {templatesEffect}
                         </div>
                     )}
 
