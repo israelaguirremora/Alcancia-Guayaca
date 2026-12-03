@@ -5,6 +5,7 @@ namespace App\Http\Requests\Finance\Scheduled;
 use App\Finance\Money;
 use App\Finance\Nature;
 use App\Finance\PaymentKind;
+use App\Finance\ScheduledPaymentService;
 use App\Finance\TemplateData;
 use App\Http\Requests\Concerns\SpanishValidationMessages;
 use App\Models\Account;
@@ -60,6 +61,10 @@ abstract class TemplateRequest extends FormRequest
             ],
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
             'nature' => ['nullable', Rule::enum(Nature::class)],
+            // Incomes have no advance alert.
+            'alert_days_before' => $this->kind() === PaymentKind::Income->value
+                ? ['exclude']
+                : ['required', 'integer', 'between:0,'.ScheduledPaymentService::ALERT_DAYS_MAX],
         ];
     }
 
@@ -102,6 +107,7 @@ abstract class TemplateRequest extends FormRequest
             'account_id' => $contribution ? 'cuenta de inversión' : 'cuenta',
             'category_id' => 'categoría',
             'nature' => 'naturaleza',
+            'alert_days_before' => 'avisar con anticipación (días)',
         ];
     }
 
@@ -130,6 +136,7 @@ abstract class TemplateRequest extends FormRequest
             account: $accountId === null ? null : Account::findOrFail($accountId),
             category: $categoryId === null ? null : Category::findOrFail($categoryId),
             nature: $this->validated('nature'),
+            alertDaysBefore: (int) ($this->validated('alert_days_before') ?? ScheduledPaymentService::ALERT_DAYS_DEFAULT),
         );
     }
 }

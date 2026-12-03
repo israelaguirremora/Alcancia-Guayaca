@@ -237,6 +237,7 @@ class ScheduledPaymentPresenter
                 'account_id' => $template->account_id,
                 'category_id' => $template->category_id,
                 'nature' => $template->nature?->value,
+                'alert_days_before' => (string) $template->alert_days_before,
             ],
         ];
     }

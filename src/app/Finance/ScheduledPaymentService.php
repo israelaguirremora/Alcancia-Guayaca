@@ -26,6 +26,11 @@ class ScheduledPaymentService
 
     public const DURATION_MAX = 999;
 
+    /** Alert distance (days before the due date) of expenses and contributions. */
+    public const ALERT_DAYS_DEFAULT = 3;
+
+    public const ALERT_DAYS_MAX = 30;
+
     /** Months covered by the history: the current one and the two before. */
     public const HISTORY_MONTHS = 3;
 
@@ -52,7 +57,7 @@ class ScheduledPaymentService
 
     /**
      * Update the editable fields (name, duration, amount, days, account,
-     * category, nature). Past occurrences without a row are frozen first
+     * category, nature, alert days). Past occurrences without a row are frozen first
      * with their previous due date and amounts.
      */
     public function update(PaymentTemplate $template, TemplateData $data): PaymentTemplate
@@ -453,6 +458,7 @@ class ScheduledPaymentService
         $this->validateAccount($kind, $data->account);
         $this->validateCategory($kind, $data->category);
         $nature = $this->validateNature($kind, $data->nature);
+        $alertDays = $this->validateAlertDays($kind, $data->alertDaysBefore);
 
         return [
             'name' => $name,
@@ -469,7 +475,24 @@ class ScheduledPaymentService
             'account_id' => $data->account?->id,
             'category_id' => $data->category?->id,
             'nature' => $nature,
+            'alert_days_before' => $alertDays,
         ];
+    }
+
+    /**
+     * Incomes have no advance alert: the value is ignored and the default kept.
+     */
+    private function validateAlertDays(PaymentKind $kind, int $days): int
+    {
+        if ($kind === PaymentKind::Income) {
+            return self::ALERT_DAYS_DEFAULT;
+        }
+
+        if ($days < 0 || $days > self::ALERT_DAYS_MAX) {
+            throw new FinanceException('Los días de aviso deben estar entre 0 y '.self::ALERT_DAYS_MAX.'.');
+        }
+
+        return $days;
     }
 
     /**

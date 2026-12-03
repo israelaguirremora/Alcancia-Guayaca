@@ -26,5 +26,6 @@ final class TemplateData
         public readonly ?Account $account = null,
         public readonly ?Category $category = null,
         public readonly ?string $nature = null,
+        public readonly int $alertDaysBefore = ScheduledPaymentService::ALERT_DAYS_DEFAULT,
     ) {}
 }

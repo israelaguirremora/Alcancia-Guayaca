@@ -434,3 +434,29 @@ it('builds the history of the last 3 months with the verdict against the current
         ->and($this->service->verdict($history[1])->message)->toBe('Pagaste 50.00: 5.00 por encima del monto esperado (45.00).')
         ->and($this->service->verdict($history[0]))->toBeNull();
 });
+
+// --- Alert days ---
+
+it('stores the alert days of an expense or a contribution, 3 by default', function () {
+    expect($this->service->create(templateData())->alert_days_before)->toBe(3)
+        ->and($this->service->create(templateData(['name' => 'Cero', 'alertDaysBefore' => 0]))->alert_days_before)->toBe(0)
+        ->and($this->service->create(templateData(['name' => 'Treinta', 'alertDaysBefore' => 30]))->alert_days_before)->toBe(30)
+        ->and($this->service->create(templateData(['name' => 'Aporte', 'kind' => 'contribution', 'account' => $this->fund, 'alertDaysBefore' => 7]))->alert_days_before)->toBe(7);
+});
+
+it('rejects alert days out of range', function (int $days) {
+    expect(fn () => $this->service->create(templateData(['alertDaysBefore' => $days])))
+        ->toThrow(FinanceException::class, 'Los días de aviso deben estar entre 0 y 30.');
+})->with([-1, 31]);
+
+it('ignores the alert days of an income', function () {
+    $income = $this->service->create(templateData(['kind' => 'income', 'alertDaysBefore' => 99]));
+
+    expect($income->alert_days_before)->toBe(3);
+});
+
+it('edits the alert days after creating the template', function () {
+    $template = $this->service->create(templateData());
+
+    expect($this->service->update($template, templateData(['alertDaysBefore' => 10]))->alert_days_before)->toBe(10);
+});
