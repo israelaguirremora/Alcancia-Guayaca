@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\ChangeTemporaryPasswordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Finance\AccountController;
 use App\Http\Controllers\Finance\CategoryController;
@@ -21,6 +22,10 @@ Route::inertia('recuperar-contrasena', 'auth/unavailable')
     ->name('password.unavailable');
 
 Route::middleware(['auth'])->group(function () {
+    // Forced change after `usuario:restablecer-clave` (see EnsurePasswordIsChanged).
+    Route::get('cambiar-clave', [ChangeTemporaryPasswordController::class, 'edit'])->name('password.change');
+    Route::post('cambiar-clave', [ChangeTemporaryPasswordController::class, 'update'])->name('password.change.update');
+
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('cuentas', [AccountController::class, 'index'])->name('accounts.index');
