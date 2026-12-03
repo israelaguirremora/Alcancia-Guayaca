@@ -99,3 +99,99 @@ export type MovementRow = {
     edit: MovementEditValues;
     accounts: MovementAccount[];
 };
+
+export type PaymentKindValue = 'expense' | 'income' | 'contribution';
+
+export type OccurrenceStatusValue = 'paid' | 'skipped' | 'pending' | 'overdue';
+
+/** Movement modal in "pay an occurrence" mode (prefilled by the server). */
+export type OccurrencePay = {
+    title: string;
+    amount_hint: string;
+    values: MovementEditValues;
+};
+
+export type OccurrenceRef = {
+    template_id: number;
+    period: string;
+};
+
+export type PendingOccurrence = OccurrenceRef & {
+    key: string;
+    period_label: string;
+    name: string;
+    kind: PaymentKindValue;
+    kind_label: string;
+    status: 'pending' | 'overdue';
+    status_label: string;
+    date_label: string;
+    due_on: string;
+    days_overdue: number;
+    amount_label: string;
+    note: string | null;
+    pay: OccurrencePay;
+    adjust: {
+        due_on: string;
+        amount_min: string;
+        amount_max: string;
+        note: string;
+        is_range: boolean;
+    };
+};
+
+export type TemplateFormValues = {
+    name: string;
+    kind: PaymentKindValue;
+    recurrence: 'monthly' | 'yearly' | 'once';
+    starts_month: string;
+    duration_mode: 'permanent' | 'limited';
+    duration_value: string;
+    duration_unit: 'days' | 'months' | 'years';
+    amount_mode: 'fixed' | 'range';
+    amount_min: string;
+    amount_max: string;
+    day_from: string;
+    day_to: string;
+    account_id: number | null;
+    category_id: number | null;
+    nature: string | null;
+};
+
+export type TemplateRow = {
+    id: number;
+    name: string;
+    kind: PaymentKindValue;
+    kind_label: string;
+    recurrence_label: string;
+    summary: string;
+    day_label: string;
+    amount_label: string;
+    account_label: string | null;
+    category_label: string | null;
+    archived: boolean;
+    archived_label: string | null;
+    can_delete: boolean;
+    values: TemplateFormValues;
+};
+
+export type HistoryOccurrence = OccurrenceRef & {
+    key: string;
+    period_label: string;
+    name: string;
+    kind: PaymentKindValue;
+    kind_label: string;
+    status: 'paid' | 'skipped';
+    status_label: string;
+    date_label: string;
+    amount_label: string;
+    verdict: string | null;
+    verdict_outcome: 'equal' | 'within' | 'above' | 'below' | null;
+    note: string | null;
+    can_unskip: boolean;
+};
+
+export type ScheduledOptions = {
+    current_month: string;
+    current_month_label: string;
+    investment_accounts: MovementAccount[];
+};

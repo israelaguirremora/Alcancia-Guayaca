@@ -42,23 +42,31 @@ import {
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { store, update } from '@/routes/movements';
+import { pay as payOccurrence } from '@/routes/scheduled/occurrences';
 import type {
     MovementEditValues,
     MovementFormData,
     MovementKind,
     MovementRow,
+    OccurrencePay,
+    OccurrenceRef,
 } from '@/types/finance';
 
-type Mode = { kind: 'new' } | { kind: 'edit'; row: MovementRow };
+type Mode =
+    | { kind: 'new' }
+    | { kind: 'edit'; row: MovementRow }
+    | { kind: 'pay'; occurrence: OccurrenceRef; pay: OccurrencePay };
 
 type MovementDialogApi = {
     openNew: () => void;
     openEdit: (row: MovementRow) => void;
+    /** "Pay an occurrence" mode: type fixed by the template, prefilled values. */
+    openPay: (occurrence: OccurrenceRef, pay: OccurrencePay) => void;
 };
 
 const MovementDialogContext = createContext<MovementDialogApi | null>(null);
 
-/** Opens the global "Nuevo movimiento" modal (new or edit). */
+/** Opens the global "Nuevo movimiento" modal (new, edit or pay an occurrence). */
 export function useMovementDialog(): MovementDialogApi {
     const api = useContext(MovementDialogContext);
 
@@ -94,7 +102,19 @@ export function MovementDialogProvider({ children }: { children: ReactNode }) {
         setOpen(true);
     }, []);
 
-    const api = useMemo(() => ({ openNew, openEdit }), [openNew, openEdit]);
+    const openPay = useCallback(
+        (occurrence: OccurrenceRef, pay: OccurrencePay) => {
+            setMode({ kind: 'pay', occurrence, pay });
+            setSession((value) => value + 1);
+            setOpen(true);
+        },
+        [],
+    );
+
+    const api = useMemo(
+        () => ({ openNew, openEdit, openPay }),
+        [openNew, openEdit, openPay],
+    );
 
     return (
         <MovementDialogContext.Provider value={api}>
@@ -136,11 +156,17 @@ function MovementDialog({
     const isMobile = useIsMobile();
     const amountRef = useRef<HTMLInputElement>(null);
     const title =
-        mode.kind === 'edit' ? 'Editar movimiento' : 'Nuevo movimiento';
+        mode.kind === 'pay'
+            ? mode.pay.title
+            : mode.kind === 'edit'
+              ? 'Editar movimiento'
+              : 'Nuevo movimiento';
     const description =
-        mode.kind === 'edit'
-            ? 'Corrige los datos del movimiento.'
-            : 'Registra un gasto, un ingreso o una transferencia.';
+        mode.kind === 'pay'
+            ? 'Registra el movimiento de este pago programado. El tipo lo fija la plantilla.'
+            : mode.kind === 'edit'
+              ? 'Corrige los datos del movimiento.'
+              : 'Registra un gasto, un ingreso o una transferencia.';
 
     const focusAmount = (event: Event) => {
         event.preventDefault();
@@ -228,20 +254,23 @@ function MovementForm({
     onDone: () => void;
 }) {
     const editing = mode.kind === 'edit' ? mode.row : null;
+    const paying = mode.kind === 'pay' ? mode : null;
     const form = useForm<Values>(
         editing
             ? { ...editing.edit }
-            : {
-                  type: 'expense',
-                  amount: '',
-                  occurred_on: data.today,
-                  note: '',
-                  account_id: null,
-                  from_account_id: null,
-                  to_account_id: null,
-                  category_id: null,
-                  nature: null,
-              },
+            : paying
+              ? { ...paying.pay.values }
+              : {
+                    type: 'expense',
+                    amount: '',
+                    occurred_on: data.today,
+                    note: '',
+                    account_id: null,
+                    from_account_id: null,
+                    to_account_id: null,
+                    category_id: null,
+                    nature: null,
+                },
     );
     const errors = formErrors(form.errors);
     const type = form.data.type;
@@ -252,6 +281,11 @@ function MovementForm({
         editing?.accounts.find((account) => account.id === id);
 
     const changeType = (next: MovementKind) => {
+        // Paying an occurrence: the template kind fixes the type.
+        if (paying) {
+            return;
+        }
+
         form.setData((values) => {
             const current = data.accounts.find(
                 (account) => account.id === values.account_id,
@@ -283,7 +317,7 @@ function MovementForm({
             End: TYPES.length - 1,
         };
 
-        if (!(event.key in keys)) {
+        if (paying || !(event.key in keys)) {
             return;
         }
 
@@ -334,6 +368,14 @@ function MovementForm({
 
         if (editing) {
             form.put(update.url(editing.id), options);
+        } else if (paying) {
+            form.post(
+                payOccurrence.url({
+                    template: paying.occurrence.template_id,
+                    period: paying.occurrence.period,
+                }),
+                options,
+            );
         } else {
             form.post(store.url(), options);
         }
@@ -360,7 +402,11 @@ function MovementForm({
                 id="movement-amount"
                 label="Monto (USD)"
                 error={errors.amount}
-                hint={AMOUNT_HINT}
+                hint={
+                    paying
+                        ? `${paying.pay.amount_hint} ${AMOUNT_HINT}`
+                        : AMOUNT_HINT
+                }
             >
                 <Input
                     ref={amountRef}
@@ -398,10 +444,12 @@ function MovementForm({
                         onChange={(id) => form.setData('to_account_id', id)}
                         error={errors.to_account_id}
                     />
-                    <p className="text-sm text-muted-foreground">
-                        Para pagar una tarjeta, elige la tarjeta en «Hacia». No
-                        cuenta como gasto.
-                    </p>
+                    {!paying && (
+                        <p className="text-sm text-muted-foreground">
+                            Para pagar una tarjeta, elige la tarjeta en «Hacia».
+                            No cuenta como gasto.
+                        </p>
+                    )}
                 </>
             ) : (
                 <AccountCombobox
@@ -553,6 +601,8 @@ function MovementForm({
                 >
                     {TYPES.map((option, index) => {
                         const selected = option.value === type;
+                        // Paying an occurrence: only the template's type is usable.
+                        const locked = paying !== null && !selected;
 
                         return (
                             <button
@@ -565,6 +615,8 @@ function MovementForm({
                                 id={`movement-tab-${option.value}`}
                                 aria-selected={selected}
                                 aria-controls="movement-panel"
+                                aria-disabled={locked || undefined}
+                                disabled={locked}
                                 tabIndex={selected ? 0 : -1}
                                 onClick={() => changeType(option.value)}
                                 onKeyDown={(event) =>
@@ -574,7 +626,9 @@ function MovementForm({
                                     'min-h-11 rounded-lg px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-colors',
                                     selected
                                         ? 'bg-accent text-accent-foreground'
-                                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                        : locked
+                                          ? 'cursor-not-allowed text-muted-foreground opacity-60'
+                                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                 )}
                             >
                                 {option.label}
@@ -611,7 +665,11 @@ function MovementForm({
                     className="min-h-11"
                     disabled={form.processing}
                 >
-                    {editing ? 'Guardar cambios' : 'Guardar'}
+                    {editing
+                        ? 'Guardar cambios'
+                        : paying
+                          ? 'Registrar pago'
+                          : 'Guardar'}
                 </Button>
             </div>
         </form>
