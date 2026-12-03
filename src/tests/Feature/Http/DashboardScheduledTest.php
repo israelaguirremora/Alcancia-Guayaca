@@ -91,8 +91,8 @@ it('alerts on overdue expenses and unconfirmed incomes, oldest first', function 
         ->assertInertia(fn (Assert $page) => $page
             ->has('alerts', 2)
             ->where('alerts.0.level', 'danger')
-            ->where('alerts.0.title', 'Agua (noviembre de 2026): vencido hace 22 días (el 10 de noviembre)')
-            ->where('alerts.0.message', 'Monto 45.00. Regístralo u omítelo en Pagos programados.')
+            ->where('alerts.0.title', 'Agua: vencido hace 22 días')
+            ->where('alerts.0.message', 'Fecha límite 10 de noviembre de 2026. Monto 45.00. Regístralo u omítelo en Pagos programados.')
             ->where('alerts.1.level', 'warning')
             ->where('alerts.1.title', 'Quincena (noviembre de 2026): sin confirmar')
             ->where('alerts.1.message', 'Se esperaba entre el 14 y el 17 de noviembre. Monto 45.00. Regístralo en Pagos programados.'));
@@ -113,4 +113,87 @@ it('excludes archived templates and paid or skipped occurrences', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->has('payments', 0)
             ->has('alerts', 0));
+});
+
+// --- Rule (c): advance alerts (alert_days_before) ---
+
+it('alerts from N days before the due date, today included, by date', function () {
+    // Today is December 2: due in 4, 3, 2, 1 and 0 days.
+    foreach ([6, 5, 4, 3, 2] as $day) {
+        dashboardTemplate("Pago {$day}", $day, ['startsOn' => '2026-12-01']);
+    }
+
+    freezeGuayaquil('2026-12-02 10:00');
+
+    $this->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('alerts', 4)
+            ->where('alerts.0.title', 'Pago 2 vence hoy')
+            ->where('alerts.0.level', 'warning')
+            ->where('alerts.1.title', 'Pago 3 vence mañana')
+            ->where('alerts.2.title', 'Pago 4 vence en 2 días (4 de diciembre de 2026)')
+            ->where('alerts.3.title', 'Pago 5 vence en 3 días (5 de diciembre de 2026)')
+            ->where('alerts.3.message', 'Fecha límite 5 de diciembre de 2026. Monto 45.00.'));
+});
+
+it('only alerts on the due date or later with N = 0', function () {
+    dashboardTemplate('Hoy', 2, ['startsOn' => '2026-12-01', 'alertDaysBefore' => 0]);
+    dashboardTemplate('Mañana', 3, ['startsOn' => '2026-12-01', 'alertDaysBefore' => 0]);
+
+    freezeGuayaquil('2026-12-02 10:00');
+
+    $this->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('alerts', 1)
+            ->where('alerts.0.title', 'Hoy vence hoy'));
+});
+
+it('puts overdue occurrences first, oldest first, with the singular', function () {
+    dashboardTemplate('Ayer', 1, ['startsOn' => '2026-12-01']);
+    dashboardTemplate('Pronto', 3, ['startsOn' => '2026-12-01']);
+    dashboardTemplate('Viejo', 20);
+
+    freezeGuayaquil('2026-12-02 10:00');
+
+    $this->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('alerts', 3)
+            ->where('alerts.0.title', 'Viejo: vencido hace 12 días')
+            ->where('alerts.0.level', 'danger')
+            ->where('alerts.1.title', 'Ayer: vencido hace 1 día')
+            ->where('alerts.2.title', 'Pronto vence mañana'));
+});
+
+it('gives no advance alert for an income', function () {
+    dashboardTemplate('Quincena', 3, ['kind' => 'income', 'startsOn' => '2026-12-01', 'dayFrom' => 1, 'dayTo' => 3]);
+
+    freezeGuayaquil('2026-12-02 10:00');
+
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->has('alerts', 0));
+});
+
+it('uses the adjusted due date of an occurrence', function () {
+    $template = dashboardTemplate('Agua', 20, ['startsOn' => '2026-12-01']);
+    app(ScheduledPaymentService::class)->adjust($template, '2026-12-01', '2026-12-03', Money::parse('45'));
+
+    freezeGuayaquil('2026-12-02 10:00');
+
+    $this->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('alerts', 1)
+            ->where('alerts.0.title', 'Agua vence mañana'));
+});
+
+it('does not alert on archived templates or paid or skipped occurrences due soon', function () {
+    $bank = makeAccount('Banco', AccountType::Savings, '500');
+    $service = app(ScheduledPaymentService::class);
+    $service->archive(dashboardTemplate('Archivada', 3, ['startsOn' => '2026-12-01']));
+    $paid = dashboardTemplate('Pagada', 3, ['startsOn' => '2026-12-01']);
+    $skipped = dashboardTemplate('Omitida', 3, ['startsOn' => '2026-12-01']);
+
+    freezeGuayaquil('2026-12-02 10:00');
+    $service->pay($paid, '2026-12-01', new PaymentInput(money('45'), '2026-12-02', account: $bank, nature: Nature::Necessary));
+    $service->skip($skipped, '2026-12-01');
+
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->has('alerts', 0));
 });

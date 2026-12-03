@@ -223,6 +223,7 @@ class DashboardQuery
 
                     if ($days <= $rule->alert_days_before) {
                         $alerts[] = [
+                            'key' => 'card-'.$account->id,
                             'level' => 'warning',
                             'title' => "Pago de {$account->name}: ".mb_strtolower($this->daysLabel($days)),
                             'message' => 'Fecha límite '.SpanishDate::long($due).'. Deuda actual '.Money::fromCents($debt)->format().'.',
@@ -235,6 +236,7 @@ class DashboardQuery
 
             if ($account->counts_as_available && $balance < 0) {
                 $alerts[] = [
+                    'key' => 'balance-'.$account->id,
                     'level' => 'danger',
                     'title' => "Saldo negativo en {$account->name}",
                     'message' => 'Saldo '.Money::fromCents($balance)->format().'.',
@@ -246,8 +248,11 @@ class DashboardQuery
     }
 
     /**
-     * Rule (c): an overdue occurrence of a scheduled expense or contribution,
-     * or an unconfirmed income. One alert per occurrence, oldest first.
+     * Rule (c): for an expense or a contribution, an occurrence that is not
+     * paid or skipped alerts when its due date is alert_days_before days away
+     * or less (today included), and when it is overdue. An income only
+     * alerts when unconfirmed (overdue), with no advance notice. Overdue
+     * first (oldest first), then by due date: the pending list order.
      *
      * @param  list<Occurrence>  $pending
      * @return list<array<string, string>>
@@ -257,25 +262,54 @@ class DashboardQuery
         $alerts = [];
 
         foreach ($pending as $occurrence) {
-            if ($occurrence->status !== OccurrenceStatus::Overdue) {
+            $template = $occurrence->template;
+            $overdue = $occurrence->status === OccurrenceStatus::Overdue;
+            $row = $this->scheduledPresenter->pendingRow($occurrence, $today);
+            $key = 'occurrence-'.$row['key'];
+
+            if ($template->kind === PaymentKind::Income) {
+                if ($overdue) {
+                    $period = mb_strtolower($row['period_label']);
+                    $alerts[] = [
+                        'key' => $key,
+                        'level' => 'warning',
+                        'title' => "{$template->name} ({$period}): sin confirmar",
+                        'message' => "{$row['date_label']}. Monto {$row['amount_label']}. Regístralo en Pagos programados.",
+                    ];
+                }
+
                 continue;
             }
 
-            $row = $this->scheduledPresenter->pendingRow($occurrence, $today);
-            $income = $occurrence->template->kind === PaymentKind::Income;
-            $period = mb_strtolower($row['period_label']);
+            $days = (int) $today->diffInDays($occurrence->dueOn);
+            $due = SpanishDate::long($occurrence->dueOn);
 
-            $alerts[] = $income
-                ? [
-                    'level' => 'warning',
-                    'title' => "{$row['name']} ({$period}): sin confirmar",
-                    'message' => "{$row['date_label']}. Monto {$row['amount_label']}. Regístralo en Pagos programados.",
-                ]
-                : [
+            if ($overdue) {
+                $ago = -$days;
+                $alerts[] = [
+                    'key' => $key,
                     'level' => 'danger',
-                    'title' => "{$row['name']} ({$period}): ".mb_strtolower($row['date_label']),
-                    'message' => 'Monto '.$row['amount_label'].'. Regístralo u omítelo en Pagos programados.',
+                    'title' => "{$template->name}: vencido hace {$ago} ".($ago === 1 ? 'día' : 'días'),
+                    'message' => "Fecha límite {$due}. Monto {$row['amount_label']}. Regístralo u omítelo en Pagos programados.",
                 ];
+
+                continue;
+            }
+
+            if ($days > $template->alert_days_before) {
+                continue;
+            }
+
+            $alerts[] = [
+                'key' => $key,
+                'level' => 'warning',
+                'title' => $template->name.' '.match ($days) {
+                    0 => 'vence hoy',
+                    1 => 'vence mañana',
+                    default => "vence en {$days} días ({$due})",
+                },
+                'message' => "Fecha límite {$due}. Monto {$row['amount_label']}.",
+            ];
         }
 
         return $alerts;

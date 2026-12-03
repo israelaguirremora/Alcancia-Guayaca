@@ -101,7 +101,12 @@ function OccurrenceItem({ payment }: { payment: OccurrencePayment }) {
     );
 }
 
-type Alert = { level: 'warning' | 'danger'; title: string; message: string };
+type Alert = {
+    key: string;
+    level: 'warning' | 'danger';
+    title: string;
+    message: string;
+};
 
 type Props = {
     months: ChartMonth[];
@@ -298,7 +303,7 @@ export default function Dashboard({
 
                                 return (
                                     <li
-                                        key={alert.title}
+                                        key={alert.key}
                                         className={cn(
                                             'flex items-start gap-3 rounded-lg border p-3 text-sm',
                                             style.className,
