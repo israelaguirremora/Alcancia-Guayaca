@@ -69,7 +69,7 @@ const FIELD_IDS: Record<string, string> = {
     name: 'template-name',
     kind: 'template-kind-expense',
     recurrence: 'template-recurrence-monthly',
-    starts_month: 'template-starts',
+    starts_month: 'template-start-month',
     duration_mode: 'template-duration-permanent',
     duration_value: 'template-duration-value',
     duration_unit: 'template-duration-unit',
@@ -260,6 +260,144 @@ function RadioGroup<T extends string>({
     );
 }
 
+const MONTHS = [
+    'Enero',
+    'Febrero',
+    'Marzo',
+    'Abril',
+    'Mayo',
+    'Junio',
+    'Julio',
+    'Agosto',
+    'Septiembre',
+    'Octubre',
+    'Noviembre',
+    'Diciembre',
+];
+
+/** Years offered after the current one. */
+const YEARS_AHEAD = 5;
+
+/**
+ * First month of the series as two native selects (month and year). The
+ * value sent to the server keeps its contract: starts_month = "YYYY-MM".
+ * "Today" comes from the server (currentMonth, FinanceClock). Months before
+ * the current one are disabled in the current year; when editing, both
+ * selects are disabled and show the stored value even if it is past.
+ */
+function StartDateFields({
+    value,
+    currentMonth,
+    editing,
+    error,
+    onChange,
+}: {
+    value: string;
+    currentMonth: string;
+    editing: boolean;
+    error?: string;
+    onChange: (value: string) => void;
+}) {
+    const [currentYear, currentMonthNumber] = currentMonth
+        .split('-')
+        .map(Number);
+    const [year, month] = value.split('-').map(Number);
+    const years = Array.from(
+        { length: YEARS_AHEAD + 1 },
+        (_, index) => currentYear + index,
+    );
+
+    // When editing, the stored year is always offered (even a past one).
+    if (!years.includes(year)) {
+        years.push(year);
+        years.sort((a, b) => a - b);
+    }
+
+    const compose = (nextYear: number, nextMonth: number) =>
+        `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
+
+    const changeYear = (nextYear: number) => {
+        // A past month in the current year jumps to the current month.
+        const nextMonth =
+            nextYear === currentYear && month < currentMonthNumber
+                ? currentMonthNumber
+                : month;
+        onChange(compose(nextYear, nextMonth));
+    };
+
+    const helpId = 'template-start-help';
+    const errorId = 'template-start-error';
+    const described = [
+        helpId,
+        editing ? LOCKED_HINT_ID : null,
+        error ? errorId : null,
+    ]
+        .filter(Boolean)
+        .join(' ');
+
+    return (
+        <fieldset className="grid gap-1.5" aria-describedby={described}>
+            <legend className="mb-1.5 text-sm leading-none font-medium">
+                Fecha de inicio de este pago programado
+            </legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="template-start-month" label="Mes">
+                    <NativeSelect
+                        id="template-start-month"
+                        className="h-11 md:h-10"
+                        disabled={editing}
+                        value={month}
+                        onChange={(event) =>
+                            onChange(compose(year, Number(event.target.value)))
+                        }
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={described}
+                    >
+                        {MONTHS.map((name, index) => (
+                            <option
+                                key={name}
+                                value={index + 1}
+                                disabled={
+                                    !editing &&
+                                    year === currentYear &&
+                                    index + 1 < currentMonthNumber
+                                }
+                            >
+                                {name}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+                <Field id="template-start-year" label="Año">
+                    <NativeSelect
+                        id="template-start-year"
+                        className="h-11 md:h-10"
+                        disabled={editing}
+                        value={year}
+                        onChange={(event) =>
+                            changeYear(Number(event.target.value))
+                        }
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={described}
+                    >
+                        {years.map((option) => (
+                            <option key={option} value={option}>
+                                {option}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+            </div>
+            <p id={helpId} className="text-sm text-muted-foreground">
+                Es el primer mes en que se genera este pago. Empieza en{' '}
+                {MONTHS[month - 1]} de {year} y sigue según la frecuencia y la
+                duración.
+            </p>
+            <FieldError id={errorId} message={error} />
+        </fieldset>
+    );
+}
+
 function TemplateForm({
     mode,
     options,
@@ -414,34 +552,14 @@ function TemplateForm({
                 describedById={LOCKED_HINT_ID}
             />
 
-            {/* 4. First month */}
-            <Field
-                id="template-starts"
-                label="Primer mes"
+            {/* 4. Start date (month and year) */}
+            <StartDateFields
+                value={data.starts_month}
+                currentMonth={options.current_month}
+                editing={editing}
                 error={errors.starts_month}
-                hint={
-                    editing
-                        ? 'No se puede cambiar después de crear la plantilla.'
-                        : `Desde ${options.current_month_label} en adelante.`
-                }
-            >
-                <Input
-                    id="template-starts"
-                    type="month"
-                    min={editing ? undefined : options.current_month}
-                    disabled={editing}
-                    className="h-11 md:h-10"
-                    value={data.starts_month}
-                    onChange={(event) =>
-                        form.setData('starts_month', event.target.value)
-                    }
-                    {...describedBy(
-                        'template-starts',
-                        errors.starts_month,
-                        true,
-                    )}
-                />
-            </Field>
+                onChange={(value) => form.setData('starts_month', value)}
+            />
 
             {/* 5. Duration (not for a one-time payment) */}
             {!isOnce && (
