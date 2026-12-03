@@ -51,8 +51,16 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-12-03: Subcategorías en un desplegable «Subcategorías (N)» por tarjeta, cerrado por defecto.
 - 2026-12-03: El diálogo de borrar categoría muestra cuántos pagos programados (activos y archivados) la usan y qué les pasará; reasignar los mueve a la categoría destino y borrar los deja sin categoría.
 - 2026-12-03: Pruebas de entradas de alerta, panel (avisos, pago desde el panel, inversiones), mensajes de validación en español y borrado de categorías con plantillas.
+- 2026-12-03: Crear una tarjeta con saldo a favor inicial: al elegir Tarjeta, «Con deuda» (por defecto, se guarda como saldo negativo) o «Con saldo a favor» (se guarda positivo), con un monto siempre positivo y una ayuda que explica cada opción.
+- 2026-12-03: Página «Servicio no disponible» (`/recuperar-contrasena`, para invitados) a la que lleva «¿Olvidaste tu contraseña?». Las rutas de Fortify para restablecer la contraseña siguen activas pero no se enlazan.
+- 2026-12-03: Archivos de idioma en español (`lang/es`) para autenticación, límite de intentos, contraseña y las reglas de Ajustes.
+- 2026-12-03: Pruebas de idioma, sesión, «Recordarme» ignorado, login, «Servicio no disponible», monto fijo, títulos del modal de pago y saldo inicial de tarjetas.
 
 ### Eliminado
+- 2026-12-03: Doble factor: función de Fortify, sección de Ajustes, página de desafío, sus componentes, hook y tipos; se retiraron `TwoFactorChallengeTest` y la prueba de redirección al desafío. Las columnas `two_factor_*` de `users` quedan sin uso (sin migración).
+- 2026-12-03: Verificación de correo: función de Fortify, `MustVerifyEmail`, middleware `verified`, página de verificación y la lógica que desverificaba al cambiar el correo; se retiraron `EmailVerificationTest` y `VerificationNotificationTest`.
+- 2026-12-03: «Eliminar cuenta» en Ajustes: sección, ruta, petición y componente, y sus dos pruebas.
+- 2026-12-03: Componentes de interfaz sin uso (`ui/avatar`, `badge`, `breadcrumb`, `card`, `checkbox`, `collapsible`, `dropdown-menu`, `icon`, `input-otp`, `navigation-menu`, `placeholder-pattern`, `select`, `toggle-group`, `toggle`), los hooks `use-initials` y `use-mobile-navigation` y `pages/welcome.tsx`.
 - 2026-11-29: Componentes antiguos de navegación del kit sin uso: `app-shell`, `app-content`, `app-sidebar`, `app-sidebar-header`, `app-header`, `nav-main`, `nav-footer`, `nav-user`, `user-menu-content`, `user-info`, `breadcrumbs` y `app-logo`.
 - 2026-11-29: Layouts del kit sin uso: `app-header-layout`, `app-sidebar-layout`, `auth-card-layout` y `auth-split-layout`. Se conserva `auth-simple-layout`, que usan el inicio de sesión y las demás pantallas de autenticación.
 
@@ -89,6 +97,15 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-12-03: Al pagar un aporte, «Hacia» solo ofrece cuentas de Inversión activas.
 - 2026-12-03: Pruebas ajustadas: `DashboardScheduledTest` (nuevo texto de la alerta de vencido), `ScheduledPaymentsTest` (la petición de plantilla lleva `alert_days_before`) y `CategoryDeletionTest` (el resumen de borrado incluye los conteos de plantillas).
 - 2026-12-03: Verificación final: la suite completa, `vp check`, `vp lint` y el build se corren una vez, después de la última modificación de código.
+- 2026-12-03: Pago fijo bloqueado: en el modo pago de ocurrencia con monto fijo el monto va de solo lectura y «Pagué otro monto» lo desbloquea («Volver al monto fijo» lo restaura); el veredicto se calcula igual en el servidor.
+- 2026-12-03: El modal de pago se titula «Registrar pago», «Registrar ingreso» o «Registrar aporte: {nombre}».
+- 2026-12-03: Etiquetas del modal de plantilla: «¿Qué tipo de pago es?», «Cuánto dura» («Duración», «Unidad de tiempo»), «Monto mínimo» / «Monto máximo», «Monto variable (entre un mínimo y un máximo)» y la ventana de ingresos con «Día inicial» y «Día final».
+- 2026-12-03: Los campos de los diálogos de cuentas miden 44 px.
+- 2026-12-03: Idioma de la app: español (`APP_LOCALE=es`, `<html lang="es">`).
+- 2026-12-03: Sesión: caduca tras 120 minutos sin actividad (`SESSION_LIFETIME=120`) y termina al cerrar el navegador (`SESSION_EXPIRE_ON_CLOSE=true`). Sin «Recordarme»: la casilla se quitó y el servidor ignora un `remember` enviado a mano. El exceso de intentos de inicio de sesión se muestra como error en español.
+- 2026-12-03: Login simple en español: logo, «Correo», «Contraseña», «Entrar» y «¿Olvidaste tu contraseña?»; sin registro y sin entrar con llave de acceso (la gestión de llaves sigue en Ajustes).
+- 2026-12-03: Ajustes (Perfil, Contraseña y acceso, Apariencia) y la confirmación de contraseña en español, con la paleta y el ancho del resto de la app.
+- 2026-12-03: Pruebas del kit ajustadas: `AuthenticationTest` (el exceso de intentos responde con error de formulario en vez de 429), `SecurityTest` (sin doble factor), `ProfileUpdateTest` (cambiar el correo no desverifica; no se puede eliminar la cuenta) y `ScheduledPaymentsTest` (nombre del campo «duración»).
 
 ### Corregido
 - 2026-11-28: `podman exec` fallaba en los contenedores creados por `podman compose` (`crun: write to /proc/self/oom_score_adj: Permission denied`) porque un proceso sin privilegios no puede bajar su `oom_score_adj` y los contenedores se creaban con un valor menor que el de la sesión. Se resolvió fijando `oom_score_adj` en los servicios de compose (`OOM_SCORE_ADJ`, exportado por `./dev`); `./dev shell`, `./dev artisan` y `./dev psql` dejaron de usar contenedores efímeros (`run --rm`) y volvieron a `podman exec`.
@@ -98,12 +115,9 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-12-02: Una cuenta de Efectivo, Ahorros, Inversión u Otro ya no puede crearse con saldo inicial negativo (`AccountService`); solo Corriente y las tarjetas.
 - 2026-12-03: Los errores de las reglas `max`, `between` y `Rule::enum` salían en inglés en todos los formularios: el trait de mensajes usaba claves planas (`max.string`, `between.numeric`) y la clave `enum`, que Laravel no aplica. Ahora usa arreglos por tipo y la clase de la regla; se añadieron `in`, `date_format` y `different`.
 ### Problemas conocidos
-- 2026-11-28: Las pantallas del kit (inicio de sesión, ajustes) siguen en inglés hasta un prompt de traducción posterior.
-- 2026-11-29: Las pantallas de Ajustes siguen en inglés y con el estilo del kit hasta un prompt de traducción.
+- 2026-12-03: Las páginas de Fortify `/forgot-password` y `/reset-password/{token}` siguen activas, en inglés y sin enlaces desde la app; con `MAIL_MAILER=log` el correo de restablecimiento solo se escribe en el registro.
+- 2026-12-03: Quedan sin importadores `components/alert-error.tsx` y `hooks/use-clipboard.ts`, y sin uso las dependencias de los componentes borrados (`input-otp` y varios `@radix-ui/*`); no se tocaron.
 - 2026-11-29: El saldo inicial de una cuenta no se puede editar todavía.
-- 2026-11-29: Quedan sin uso componentes de interfaz del kit (`components/ui/*`) que la aplicación no emplea; se revisarán después del 2C.
-- 2026-11-29: Tras retirar la navegación antigua quedan sin uso los hooks `use-initials` y `use-mobile-navigation` (los hooks quedan fuera del alcance del 2B.2a).
-- 2026-11-29: `vp check` informa un problema de formato previo en `pages/settings/profile.tsx`.
 - 2026-11-29: El botón de contraer o expandir el menú mide 32 px en escritorio (el ancho de la barra contraída no admite 44 px).
 - 2026-11-29: `TransactionService` todavía permite registrar un ingreso en una tarjeta; la regla solo se aplica en el formulario HTTP. Se decidió en el 2C (el usuario: «un ingreso suma a una cuenta, no a una tarjeta») cuando los servicios no se podían modificar; la nota se guardó primero en una memoria fuera del repositorio y en el 2C.1 se trasladó a `CLAUDE.md`.
 - 2026-11-29: No hay alerta de pagos vencidos: el calendario de tarjetas solo calcula la próxima fecha límite.
