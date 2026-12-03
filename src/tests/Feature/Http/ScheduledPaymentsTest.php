@@ -376,3 +376,16 @@ it('marks fixed amounts so the payment modal locks them', function () {
             ->where('pending.1.pay.is_fixed', false)
             ->where('pending.1.pay.values.amount', ''));
 });
+
+it('titles the payment modal by kind', function () {
+    $fund = makeAccount('Fondo', AccountType::Investment);
+    httpTemplate(['name' => 'Agua', 'dayFrom' => 10, 'dayTo' => 10]);
+    httpTemplate(['name' => 'Sueldo', 'kind' => 'income', 'dayFrom' => 11, 'dayTo' => 12]);
+    httpTemplate(['name' => 'Aporte', 'kind' => 'contribution', 'account' => $fund, 'dayFrom' => 13, 'dayTo' => 13]);
+
+    $this->get(route('scheduled.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pending.0.pay.title', 'Registrar pago: Agua')
+            ->where('pending.1.pay.title', 'Registrar ingreso: Sueldo')
+            ->where('pending.2.pay.title', 'Registrar aporte: Aporte'));
+});

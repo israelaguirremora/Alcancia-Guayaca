@@ -185,7 +185,11 @@ class ScheduledPaymentPresenter
         };
 
         return [
-            'title' => "Registrar pago: {$template->name}",
+            'title' => match ($template->kind) {
+                PaymentKind::Expense => 'Registrar pago',
+                PaymentKind::Income => 'Registrar ingreso',
+                PaymentKind::Contribution => 'Registrar aporte',
+            }.": {$template->name}",
             // Fixed amount: the modal locks the amount until "Pagué otro monto".
             'is_fixed' => $fixed,
             // A contribution only goes to an active investment account.
