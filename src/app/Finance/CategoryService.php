@@ -5,11 +5,13 @@ namespace App\Finance;
 use App\Models\Category;
 use App\Models\PaymentTemplate;
 use App\Models\Transaction;
+use App\Ownership\Owner;
 use Illuminate\Support\Facades\DB;
 
 /**
  * All category mutations. Maximum depth is 2 (a child cannot have children)
- * and a child has the same kind as its parent.
+ * and a child has the same kind as its parent. Categories belong to the
+ * current owner; (name, kind, parent) is unique among the active ones.
  */
 class CategoryService
 {
@@ -19,6 +21,8 @@ class CategoryService
     public const DELETE_REASSIGN = 'reassign';
 
     public const DELETE_UNCATEGORIZE = 'uncategorize';
+
+    public const DUPLICATE_NAME_MESSAGE = 'Ya existe una categoría activa con ese nombre en el mismo nivel.';
 
     public function create(string $name, CategoryKind $kind, ?Category $parent = null): Category
     {
@@ -38,7 +42,16 @@ class CategoryService
             }
         }
 
+        $owner = Owner::requireId();
+
+        if ($parent !== null && $parent->user_id !== $owner) {
+            throw new FinanceException('La categoría padre seleccionada no existe.');
+        }
+
+        $this->ensureUniqueName($name, $kind, $parent?->id);
+
         return Category::create([
+            'user_id' => $owner,
             'name' => $name,
             'kind' => $kind,
             'parent_id' => $parent?->id,
@@ -47,7 +60,13 @@ class CategoryService
 
     public function rename(Category $category, string $name): Category
     {
-        $category->update(['name' => $this->cleanName($name)]);
+        $name = $this->cleanName($name);
+
+        if (! $category->isArchived()) {
+            $this->ensureUniqueName($name, $category->kind, $category->parent_id, $category->id);
+        }
+
+        $category->update(['name' => $name]);
 
         return $category;
     }
@@ -81,6 +100,7 @@ class CategoryService
         }
 
         if ($category->isArchived()) {
+            $this->ensureUniqueName($category->name, $category->kind, $category->parent_id, $category->id);
             $category->update(['archived_at' => null]);
         }
 
@@ -165,6 +185,10 @@ class CategoryService
             throw new FinanceException('Elige la categoría a la que se moverán los movimientos.');
         }
 
+        if ($target->user_id !== $category->user_id) {
+            throw new FinanceException('La categoría seleccionada no existe.');
+        }
+
         if ($target->kind !== $category->kind) {
             throw new FinanceException("La categoría «{$target->name}» es de otro tipo; elige una de tipo {$category->kind->label()}.");
         }
@@ -193,6 +217,28 @@ class CategoryService
             : [];
 
         return [$category->id, ...$children];
+    }
+
+    /**
+     * Among the owner's active categories, (name, kind, parent) is unique,
+     * ignoring case and surrounding spaces (also a partial unique index).
+     */
+    public function nameTaken(string $name, CategoryKind $kind, ?int $parentId, ?int $exceptId = null): bool
+    {
+        return Category::query()
+            ->active()
+            ->where('kind', $kind->value)
+            ->when($parentId === null, fn ($query) => $query->whereNull('parent_id'), fn ($query) => $query->where('parent_id', $parentId))
+            ->whereRaw('lower(trim(name)) = lower(?)', [trim($name)])
+            ->when($exceptId !== null, fn ($query) => $query->whereKeyNot($exceptId))
+            ->exists();
+    }
+
+    private function ensureUniqueName(string $name, CategoryKind $kind, ?int $parentId, ?int $exceptId = null): void
+    {
+        if ($this->nameTaken($name, $kind, $parentId, $exceptId)) {
+            throw new FinanceException(self::DUPLICATE_NAME_MESSAGE);
+        }
     }
 
     private function cleanName(string $name): string

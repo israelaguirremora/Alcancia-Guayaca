@@ -68,6 +68,7 @@ class TransactionService
             $transferId = (string) Str::uuid();
 
             $out = Transaction::create([
+                'user_id' => $from->user_id,
                 'account_id' => $from->id,
                 'type' => TransactionType::TransferOut,
                 'amount_cents' => $amount->cents,
@@ -77,6 +78,7 @@ class TransactionService
             ]);
 
             $in = Transaction::create([
+                'user_id' => $from->user_id,
                 'account_id' => $to->id,
                 'type' => TransactionType::TransferIn,
                 'amount_cents' => $amount->cents,
@@ -107,6 +109,7 @@ class TransactionService
             throw new FinanceException('Una transferencia se edita con la operación de transferencias.');
         }
 
+        $this->ensureSameOwner($transaction, $account);
         [$date, $note] = $this->validateSingle($transaction->type, $account, $category, $amount, $occurredOn, $nature, $note);
 
         return $this->guardBalances([$transaction->account, $account], function () use ($transaction, $account, $category, $amount, $date, $nature, $note) {
@@ -143,6 +146,7 @@ class TransactionService
             throw new FinanceException('El movimiento no es una transferencia.');
         }
 
+        $this->ensureSameOwner($transaction, $from);
         [$date, $note] = $this->validateTransfer($from, $to, $amount, $occurredOn, $note);
 
         $current = Account::whereIn('id', Transaction::where('transfer_id', $transaction->transfer_id)->select('account_id'))->get()->all();
@@ -206,6 +210,7 @@ class TransactionService
         [$date, $note] = $this->validateSingle($type, $account, $category, $amount, $occurredOn, $nature, $note);
 
         return $this->guardBalances([$account], fn () => Transaction::create([
+            'user_id' => $account->user_id,
             'account_id' => $account->id,
             'category_id' => $category?->id,
             'type' => $type,
@@ -275,6 +280,10 @@ class TransactionService
         }
 
         if ($category !== null) {
+            if ($category->user_id !== $account->user_id) {
+                throw new FinanceException('La categoría seleccionada no existe.');
+            }
+
             if ($category->isArchived()) {
                 throw new FinanceException("La categoría \"{$category->name}\" está archivada.");
             }
@@ -301,6 +310,11 @@ class TransactionService
     ): array {
         if ($from->is($to)) {
             throw new FinanceException('La cuenta de origen y la de destino deben ser distintas.');
+        }
+
+        // Both rows of a transfer belong to the same user.
+        if ($from->user_id !== $to->user_id) {
+            throw new FinanceException('La cuenta seleccionada no existe.');
         }
 
         if ($from->isCreditCard()) {
@@ -331,6 +345,16 @@ class TransactionService
         }
 
         return $date->toDateString();
+    }
+
+    /**
+     * A movement can only point to accounts of its own user.
+     */
+    private function ensureSameOwner(Transaction $transaction, Account $account): void
+    {
+        if ($transaction->user_id !== $account->user_id) {
+            throw new FinanceException('La cuenta seleccionada no existe.');
+        }
     }
 
     private function validateAccount(Account $account): void

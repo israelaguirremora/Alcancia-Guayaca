@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Category;
 use App\Models\PaymentOccurrence;
 use App\Models\PaymentTemplate;
+use App\Ownership\Owner;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,7 @@ class ScheduledPaymentService
 
         return DB::transaction(fn () => PaymentTemplate::create([
             ...$attributes,
+            'user_id' => Owner::requireId(),
             'starts_on' => $startsOn->toDateString(),
         ]));
     }
@@ -210,6 +212,13 @@ class ScheduledPaymentService
                 throw new FinanceException('Esa ocurrencia está omitida: reactívala para registrar el pago.');
             }
 
+            // The movement uses only accounts and categories of the template's user.
+            foreach ([$input->account, $input->from, $input->to, $input->category] as $model) {
+                if ($model !== null && $model->user_id !== $template->user_id) {
+                    throw new FinanceException($model instanceof Category ? 'La categoría seleccionada no existe.' : 'La cuenta seleccionada no existe.');
+                }
+            }
+
             $transaction = match ($template->kind) {
                 PaymentKind::Expense => $this->movements->recordExpense(
                     $this->required($input->account, 'Elige la cuenta con la que se pagó.'),
@@ -364,6 +373,7 @@ class ScheduledPaymentService
             }
 
             PaymentOccurrence::create([
+                'user_id' => $template->user_id,
                 'payment_template_id' => $template->id,
                 'period' => $occurrence->period->toDateString(),
                 'due_on_override' => $occurrence->dueOn->toDateString(),
@@ -401,6 +411,7 @@ class ScheduledPaymentService
     private function rowFor(Occurrence $occurrence): PaymentOccurrence
     {
         return $occurrence->row ?? new PaymentOccurrence([
+            'user_id' => $occurrence->template->user_id,
             'payment_template_id' => $occurrence->template->id,
             'period' => $occurrence->period->toDateString(),
         ]);
@@ -567,6 +578,10 @@ class ScheduledPaymentService
 
     private function validateAccount(PaymentKind $kind, ?Account $account): void
     {
+        if ($account !== null && $account->user_id !== Owner::requireId()) {
+            throw new FinanceException('La cuenta seleccionada no existe.');
+        }
+
         if ($account === null) {
             if ($kind === PaymentKind::Contribution) {
                 throw new FinanceException('Un aporte requiere la cuenta de inversión de destino.');
@@ -592,6 +607,10 @@ class ScheduledPaymentService
     {
         if ($category === null) {
             return;
+        }
+
+        if ($category->user_id !== Owner::requireId()) {
+            throw new FinanceException('La categoría seleccionada no existe.');
         }
 
         $expected = $kind->categoryKind();

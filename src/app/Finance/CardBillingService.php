@@ -25,6 +25,7 @@ class CardBillingService
         $this->validateDays($cutoffDay, $paymentDueDay, $alertDaysBefore);
 
         return $card->billingRules()->create([
+            'user_id' => $card->user_id,
             'cutoff_day' => $cutoffDay,
             'payment_due_day' => $paymentDueDay,
             'alert_days_before' => $alertDaysBefore,
@@ -46,6 +47,7 @@ class CardBillingService
         return CardBillingRule::updateOrCreate(
             ['account_id' => $card->id, 'effective_from' => $effectiveFrom],
             [
+                'user_id' => $card->user_id,
                 'cutoff_day' => $cutoffDay,
                 'payment_due_day' => $paymentDueDay,
                 'alert_days_before' => $alertDaysBefore,

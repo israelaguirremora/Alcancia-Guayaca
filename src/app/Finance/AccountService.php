@@ -3,12 +3,14 @@
 namespace App\Finance;
 
 use App\Models\Account;
+use App\Ownership\Owner;
 use Illuminate\Support\Facades\DB;
 
 /**
- * All account mutations. The type cannot change after creation. Among
- * active accounts the pair (name, type) is unique, ignoring case and
- * surrounding spaces.
+ * All account mutations. The type cannot change after creation. Among the
+ * owner's active accounts the pair (name, type) is unique, ignoring case and
+ * surrounding spaces (also enforced by a partial unique index). New accounts
+ * belong to the current owner (App\Ownership\Owner).
  */
 class AccountService
 {
@@ -50,6 +52,7 @@ class AccountService
 
             return DB::transaction(function () use ($name, $type, $openingBalance, $cutoffDay, $paymentDueDay, $alertDaysBefore) {
                 $account = Account::create([
+                    'user_id' => Owner::requireId(),
                     'name' => $name,
                     'type' => $type,
                     'opening_balance_cents' => -$openingBalance->cents,
@@ -71,6 +74,7 @@ class AccountService
         }
 
         return Account::create([
+            'user_id' => Owner::requireId(),
             'name' => $name,
             'type' => $type,
             'opening_balance_cents' => $openingBalance->cents,
