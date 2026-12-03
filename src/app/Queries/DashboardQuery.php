@@ -188,6 +188,11 @@ class DashboardQuery
                 'date_label' => $row['date_label'],
                 'amount_label' => $row['amount_label'],
                 'is_income' => $occurrence->template->kind === PaymentKind::Income,
+                // Same data the "Pagos programados" page uses to pay it.
+                'kind' => $row['kind'],
+                'template_id' => $row['template_id'],
+                'period' => $row['period'],
+                'pay' => $row['pay'],
             ];
         }
 

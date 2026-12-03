@@ -7,6 +7,7 @@ import {
     CreditCard,
     PiggyBank,
     TriangleAlert,
+    Wallet,
 } from 'lucide-react';
 import type {
     ChartMonth,
@@ -15,8 +16,11 @@ import type {
 } from '@/components/dashboard/charts';
 import { DashboardCard, MonthlyBarChart } from '@/components/dashboard/charts';
 import { cn } from '@/lib/utils';
+import { useMovementDialog } from '@/components/movements/movement-dialog';
+import { Button } from '@/components/ui/button';
 import { index as accountsIndex } from '@/routes/accounts';
 import { index as scheduledIndex } from '@/routes/scheduled';
+import type { OccurrencePay, PaymentKindValue } from '@/types/finance';
 
 type CardPayment = {
     type: 'card';
@@ -45,6 +49,17 @@ type OccurrencePayment = {
     date_label: string;
     amount_label: string;
     is_income: boolean;
+    kind: PaymentKindValue;
+    template_id: number;
+    period: string;
+    pay: OccurrencePay;
+};
+
+/** Button text by kind of scheduled payment. */
+const PAY_LABEL: Record<PaymentKindValue, string> = {
+    expense: 'Registrar pago',
+    income: 'Registrar ingreso',
+    contribution: 'Registrar aporte',
 };
 
 type Payment = CardPayment | OccurrencePayment;
@@ -76,6 +91,9 @@ function OccurrenceStatus({ payment }: { payment: OccurrencePayment }) {
 }
 
 function OccurrenceItem({ payment }: { payment: OccurrencePayment }) {
+    const { openPay } = useMovementDialog();
+    const label = PAY_LABEL[payment.kind];
+
     return (
         <li className="flex items-start gap-3 rounded-lg border border-border p-3">
             <CalendarClock
@@ -96,6 +114,24 @@ function OccurrenceItem({ payment }: { payment: OccurrencePayment }) {
                         {payment.amount_label}
                     </span>
                 </p>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-2 min-h-11 md:min-h-9"
+                    aria-label={`${label}: ${payment.name}`}
+                    onClick={() =>
+                        openPay(
+                            {
+                                template_id: payment.template_id,
+                                period: payment.period,
+                            },
+                            payment.pay,
+                        )
+                    }
+                >
+                    <Wallet aria-hidden="true" />
+                    {label}
+                </Button>
             </div>
         </li>
     );
@@ -280,10 +316,12 @@ export default function Dashboard({
                             )}
                         </ul>
                     )}
-                    <p className="text-xs text-muted-foreground">
-                        La deuda actual es el saldo de hoy de la tarjeta, no el
-                        monto del estado de cuenta.
-                    </p>
+                    {payments.some((payment) => payment.type === 'card') && (
+                        <p className="text-xs text-muted-foreground">
+                            La deuda actual es el saldo de hoy de la tarjeta, no
+                            el monto del estado de cuenta.
+                        </p>
+                    )}
                     <Link
                         href={scheduledIndex()}
                         className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-accent-fg underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"

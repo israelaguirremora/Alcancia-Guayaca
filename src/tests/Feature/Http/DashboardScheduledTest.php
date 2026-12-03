@@ -197,3 +197,45 @@ it('does not alert on archived templates or paid or skipped occurrences due soon
 
     $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->has('alerts', 0));
 });
+
+// --- Paying from "Pagos próximos" ---
+
+it('gives each occurrence what the payment modal needs, and cards nothing to pay', function () {
+    $bank = makeAccount('Banco', AccountType::Savings, '500');
+    makeCard('Visa', '10', 25, 10, 3);
+    $template = dashboardTemplate('Universidad', 5, ['startsOn' => '2026-12-01', 'account' => $bank, 'nature' => 'necessary']);
+
+    freezeGuayaquil('2026-12-02 10:00');
+
+    $this->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('payments.0.type', 'occurrence')
+            ->where('payments.0.kind', 'expense')
+            ->where('payments.0.template_id', $template->id)
+            ->where('payments.0.period', '2026-12')
+            ->where('payments.0.pay.title', 'Registrar pago: Universidad')
+            ->where('payments.0.pay.amount_hint', 'Monto esperado: 45.00.')
+            ->where('payments.0.pay.values.type', 'expense')
+            ->where('payments.0.pay.values.amount', '45.00')
+            ->where('payments.0.pay.values.account_id', $bank->id)
+            ->where('payments.0.pay.values.nature', 'necessary')
+            ->where('payments.0.pay.values.occurred_on', '2026-12-02')
+            ->where('payments.1.type', 'card')
+            ->missing('payments.1.pay')
+            ->missing('payments.1.template_id'));
+});
+
+it('pays an occurrence from the dashboard data through scheduled.occurrences.pay', function () {
+    $bank = makeAccount('Banco', AccountType::Savings, '500');
+    $template = dashboardTemplate('Universidad', 5, ['startsOn' => '2026-12-01', 'account' => $bank, 'nature' => 'necessary']);
+
+    freezeGuayaquil('2026-12-02 10:00');
+
+    $pay = $this->get(route('dashboard'))->inertiaProps('payments.0');
+
+    $this->post(route('scheduled.occurrences.pay', ['template' => $pay['template_id'], 'period' => $pay['period']]), $pay['pay']['values'])
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Pago registrado. Pagaste 45.00: igual al monto esperado.']);
+
+    expect(app(ScheduledPaymentService::class)->occurrence($template, '2026-12-01')->status->value)->toBe('paid');
+});
