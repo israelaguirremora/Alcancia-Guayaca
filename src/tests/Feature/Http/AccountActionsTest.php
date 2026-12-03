@@ -167,3 +167,45 @@ it('archives and unarchives an account', function () {
     expect($account->fresh()->isArchived())->toBeFalse()
         ->and(app(BalanceService::class)->balanceCents($account))->toBe(1000);
 });
+
+it('creates a credit card with an initial debt or an initial credit in favour', function (?string $side, string $amount, int $stored) {
+    $this->post(route('accounts.store'), array_filter([
+        'name' => 'Visa',
+        'type' => 'credit_card',
+        'opening_balance' => $amount,
+        'card_balance_side' => $side,
+        'cutoff_day' => '20',
+        'payment_due_day' => '10',
+        'alert_days_before' => '5',
+    ], fn ($value) => $value !== null))->assertSessionHasNoErrors();
+
+    $card = Account::sole();
+
+    expect($card->opening_balance_cents)->toBe($stored)
+        ->and(app(BalanceService::class)->debtCents($card))->toBe(-$stored);
+})->with([
+    'debt (default)' => [null, '120.50', -12050],
+    'debt' => ['debt', '120.50', -12050],
+    'credit in favour' => ['credit', '30', 3000],
+    'zero debt' => ['debt', '0', 0],
+    'zero credit' => ['credit', '0', 0],
+]);
+
+it('rejects a negative amount and an unknown side on a card', function () {
+    $card = ['name' => 'Visa', 'type' => 'credit_card', 'cutoff_day' => '20', 'payment_due_day' => '10', 'alert_days_before' => '5'];
+
+    $this->post(route('accounts.store'), [...$card, 'opening_balance' => '-5', 'card_balance_side' => 'credit'])
+        ->assertSessionHasErrors('opening_balance');
+    $this->post(route('accounts.store'), [...$card, 'opening_balance' => '5', 'card_balance_side' => 'both'])
+        ->assertSessionHasErrors(['card_balance_side' => 'El valor seleccionado en saldo inicial de la tarjeta no es válido.']);
+
+    expect(Account::count())->toBe(0);
+});
+
+it('ignores the card balance side on other accounts', function () {
+    $this->post(route('accounts.store'), [
+        'name' => 'Banco', 'type' => 'savings', 'opening_balance' => '25', 'card_balance_side' => 'credit',
+    ])->assertSessionHasNoErrors();
+
+    expect(Account::sole()->opening_balance_cents)->toBe(2500);
+});

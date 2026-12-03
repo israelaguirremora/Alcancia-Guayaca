@@ -21,8 +21,9 @@ class AccountService
      *
      * For non-card accounts the opening balance is signed, but only a type
      * that allows a negative balance (checking) may start below zero. For a
-     * credit card it is the initial debt (>= 0), stored as a negative balance;
-     * the card never counts as available money and requires its billing calendar.
+     * credit card it is the initial debt, stored as a negative balance (a
+     * negative debt is a credit in favour, stored as a positive balance); the
+     * card never counts as available money and requires its billing calendar.
      */
     public function create(
         string $name,
@@ -37,10 +38,6 @@ class AccountService
         $this->ensureUniqueName($name, $type);
 
         if ($type->isCreditCard()) {
-            if ($openingBalance->cents < 0) {
-                throw new FinanceException('La deuda inicial de una tarjeta no puede ser negativa.');
-            }
-
             if ($countsAsAvailable === true) {
                 throw new FinanceException('Una tarjeta de crédito nunca cuenta como dinero disponible.');
             }

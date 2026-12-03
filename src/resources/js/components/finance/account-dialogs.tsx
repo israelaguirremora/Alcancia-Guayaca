@@ -15,6 +15,7 @@ import {
     CheckboxField,
     describedBy,
     Field,
+    FieldError,
     FormError,
     formErrors,
     NativeSelect,
@@ -39,15 +40,104 @@ function allowsNegativeOpening(type: string): boolean {
 
 /** Help for the opening balance, by account type (added to AMOUNT_HINT). */
 function openingBalanceHint(type: string): string {
-    if (type === CARD) {
-        return 'Escribe lo que debes hoy en la tarjeta como número positivo (0 si no debes nada); se registra como deuda.';
-    }
-
     if (type === CHECKING) {
         return 'Puede ser negativo (sobregiro).';
     }
 
     return 'No puede ser negativo.';
+}
+
+const CARD_SIDES = [
+    { value: 'debt', label: 'Con deuda' },
+    { value: 'credit', label: 'Con saldo a favor' },
+] as const;
+
+const CARD_HELP =
+    'Con deuda: lo que ya debes en la tarjeta. Con saldo a favor: dinero que la tarjeta te debe a ti (por ejemplo, un pago de más o un reverso).';
+
+/**
+ * Opening balance of a credit card: debt (default) or credit in favour,
+ * with an always positive amount. The help is linked to the group and to
+ * the amount with aria-describedby.
+ */
+function CardOpeningBalance({
+    side,
+    onSideChange,
+    amount,
+    onAmountChange,
+    errors,
+}: {
+    side: 'debt' | 'credit';
+    onSideChange: (side: 'debt' | 'credit') => void;
+    amount: string;
+    onAmountChange: (value: string) => void;
+    errors: Record<string, string | undefined>;
+}) {
+    const sideError = errors.card_balance_side;
+    const groupDescribedBy = [
+        'account-card-side-help',
+        sideError ? 'account-card-side-error' : null,
+    ]
+        .filter(Boolean)
+        .join(' ');
+
+    return (
+        <fieldset className="grid gap-3" aria-describedby={groupDescribedBy}>
+            <legend className="mb-1 text-sm leading-none font-medium">
+                Saldo inicial de la tarjeta
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+                {CARD_SIDES.map((option) => (
+                    <label
+                        key={option.value}
+                        className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input bg-card px-3 text-sm has-checked:border-ring has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                    >
+                        <input
+                            id={`account-card-side-${option.value}`}
+                            type="radio"
+                            name="account-card-side"
+                            value={option.value}
+                            checked={side === option.value}
+                            onChange={() => onSideChange(option.value)}
+                            aria-invalid={sideError ? true : undefined}
+                            className="size-4 shrink-0 accent-primary outline-none"
+                        />
+                        {option.label}
+                    </label>
+                ))}
+            </div>
+            <p
+                id="account-card-side-help"
+                className="text-sm text-muted-foreground"
+            >
+                {CARD_HELP}
+            </p>
+            <FieldError id="account-card-side-error" message={sideError} />
+            <Field
+                id="account-opening"
+                label={side === 'credit' ? 'Saldo a favor' : 'Deuda inicial'}
+                error={errors.opening_balance}
+                hint={AMOUNT_HINT}
+            >
+                <NumericInput
+                    kind="money"
+                    id="account-opening"
+                    className="min-h-11"
+                    placeholder="0.00"
+                    value={amount}
+                    onValueChange={onAmountChange}
+                    aria-invalid={errors.opening_balance ? true : undefined}
+                    aria-describedby={[
+                        'account-card-side-help',
+                        'account-opening-hint',
+                        errors.opening_balance ? 'account-opening-error' : null,
+                    ]
+                        .filter(Boolean)
+                        .join(' ')}
+                />
+            </Field>
+        </fieldset>
+    );
 }
 
 type DialogProps = {
@@ -126,6 +216,7 @@ export function CreateAccountDialog({
         cutoff_day: '',
         payment_due_day: '',
         alert_days_before: '5',
+        card_balance_side: 'debt' as 'debt' | 'credit',
     });
     const errors = formErrors(form.errors);
     const isCard = form.data.type === CARD;
@@ -152,6 +243,7 @@ export function CreateAccountDialog({
                       name: data.name,
                       type: data.type,
                       opening_balance: data.opening_balance,
+                      card_balance_side: data.card_balance_side,
                       cutoff_day: data.cutoff_day,
                       payment_due_day: data.payment_due_day,
                       alert_days_before: data.alert_days_before,
@@ -224,31 +316,45 @@ export function CreateAccountDialog({
                         </NativeSelect>
                     </Field>
 
-                    <Field
-                        id="account-opening"
-                        label={isCard ? 'Deuda inicial' : 'Saldo inicial'}
-                        error={errors.opening_balance}
-                        hint={`${openingBalanceHint(form.data.type)} ${AMOUNT_HINT}`}
-                    >
-                        <NumericInput
-                            kind="money"
-                            allowNegative={allowsNegativeOpening(
-                                form.data.type,
-                            )}
-                            id="account-opening"
-                            className="min-h-11"
-                            placeholder="0.00"
-                            value={form.data.opening_balance}
-                            onValueChange={(value) =>
+                    {isCard ? (
+                        <CardOpeningBalance
+                            side={form.data.card_balance_side}
+                            onSideChange={(side) =>
+                                form.setData('card_balance_side', side)
+                            }
+                            amount={form.data.opening_balance}
+                            onAmountChange={(value) =>
                                 form.setData('opening_balance', value)
                             }
-                            {...describedBy(
-                                'account-opening',
-                                errors.opening_balance,
-                                true,
-                            )}
+                            errors={errors}
                         />
-                    </Field>
+                    ) : (
+                        <Field
+                            id="account-opening"
+                            label="Saldo inicial"
+                            error={errors.opening_balance}
+                            hint={`${openingBalanceHint(form.data.type)} ${AMOUNT_HINT}`}
+                        >
+                            <NumericInput
+                                kind="money"
+                                allowNegative={allowsNegativeOpening(
+                                    form.data.type,
+                                )}
+                                id="account-opening"
+                                className="min-h-11"
+                                placeholder="0.00"
+                                value={form.data.opening_balance}
+                                onValueChange={(value) =>
+                                    form.setData('opening_balance', value)
+                                }
+                                {...describedBy(
+                                    'account-opening',
+                                    errors.opening_balance,
+                                    true,
+                                )}
+                            />
+                        </Field>
+                    )}
 
                     <CheckboxField
                         id="account-available"

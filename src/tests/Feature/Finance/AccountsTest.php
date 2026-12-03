@@ -59,3 +59,10 @@ it('allows a negative opening balance on a checking account', function () {
 it('allows a zero opening balance on every type without overdraft', function (AccountType $type) {
     expect(makeAccount('Cuenta', $type, '0')->opening_balance_cents)->toBe(0);
 })->with([AccountType::Cash, AccountType::Savings, AccountType::Investment, AccountType::Other]);
+
+it('stores an initial credit in favour of a card as a positive balance', function () {
+    $card = app(AccountService::class)->create('Visa', AccountType::CreditCard, Money::fromCents(-4500), null, 20, 10, 5);
+
+    expect($card->opening_balance_cents)->toBe(4500)
+        ->and(app(BalanceService::class)->debtCents($card))->toBe(-4500);
+});
