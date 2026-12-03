@@ -98,7 +98,7 @@ function BillingInputs({
                         kind="integer"
                         maxDigits={2}
                         id={`account-${field.key}`}
-                        className="h-10"
+                        className="min-h-11"
                         value={data[field.key]}
                         onValueChange={(value) => setData(field.key, value)}
                         {...describedBy(
@@ -197,7 +197,7 @@ export function CreateAccountDialog({
                     <Field id="account-name" label="Nombre" error={errors.name}>
                         <Input
                             id="account-name"
-                            className="h-10"
+                            className="min-h-11"
                             autoComplete="off"
                             maxLength={100}
                             value={form.data.name}
@@ -211,6 +211,7 @@ export function CreateAccountDialog({
                     <Field id="account-type" label="Tipo" error={errors.type}>
                         <NativeSelect
                             id="account-type"
+                            className="min-h-11"
                             value={form.data.type}
                             onChange={(event) => changeType(event.target.value)}
                             {...describedBy('account-type', errors.type)}
@@ -235,7 +236,7 @@ export function CreateAccountDialog({
                                 form.data.type,
                             )}
                             id="account-opening"
-                            className="h-10"
+                            className="min-h-11"
                             placeholder="0.00"
                             value={form.data.opening_balance}
                             onValueChange={(value) =>
@@ -367,7 +368,7 @@ export function EditAccountDialog({
                     >
                         <Input
                             id="account-edit-name"
-                            className="h-10"
+                            className="min-h-11"
                             autoComplete="off"
                             maxLength={100}
                             value={form.data.name}
