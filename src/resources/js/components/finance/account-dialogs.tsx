@@ -23,6 +23,20 @@ import { archive, store, update } from '@/routes/accounts';
 import type { AccountRow, AccountTypeOption } from '@/types/finance';
 
 const CARD = 'credit_card';
+const CHECKING = 'checking';
+
+/** Help for the opening balance, by account type (added to AMOUNT_HINT). */
+function openingBalanceHint(type: string): string {
+    if (type === CARD) {
+        return 'Escribe lo que debes hoy en la tarjeta como número positivo (0 si no debes nada); se registra como deuda.';
+    }
+
+    if (type === CHECKING) {
+        return 'Puede ser negativo (sobregiro).';
+    }
+
+    return 'No puede ser negativo.';
+}
 
 type DialogProps = {
     open: boolean;
@@ -206,7 +220,7 @@ export function CreateAccountDialog({
                         id="account-opening"
                         label={isCard ? 'Deuda inicial' : 'Saldo inicial'}
                         error={errors.opening_balance}
-                        hint={AMOUNT_HINT}
+                        hint={`${openingBalanceHint(form.data.type)} ${AMOUNT_HINT}`}
                     >
                         <Input
                             id="account-opening"
