@@ -43,6 +43,14 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-12-02: Panel General: «Pagos próximos» mezcla las tarjetas con las 6 ocurrencias pendientes más próximas, por fecha, con enlace a la página; nueva alerta (c) por cada ocurrencia vencida de gasto o aporte o ingreso sin confirmar, de la más antigua a la más reciente.
 - 2026-12-02: `DemoDataSeeder` añade un bloque propio de pagos programados con su comprobación de idempotencia (no crea plantillas si ya existe alguna «Demo …»; aborta con un mensaje si faltan las cuentas demo): «Demo Agua», «Demo Universidad», «Demo Quincena», «Demo Sueldo», «Demo Aporte», «Demo Seguro tarjeta» y «Demo Internet» (vence ayer para tener una ocurrencia vencida; si se ejecuta un día 1 vence ese mismo día y queda pendiente), un pago del agua con veredicto y un aporte omitido. Procedimiento: `./dev artisan db:seed --class=DemoDataSeeder`. En una base que ya tiene las cuentas «Demo …» solo crea los pagos programados; en una base vacía crea todo.
 - 2026-12-02: Pruebas del cálculo de ocurrencias, del servicio, de los controladores, del panel General con pagos programados, del saldo inicial por tipo y del seeder.
+- 2026-12-03: Campos numéricos filtrados (componente único `NumericInput`, texto con `inputmode`, sin `type="number"`): dinero con dígitos, un separador decimal y hasta 2 decimales; enteros solo con dígitos (2 dígitos los días, 3 la duración); el saldo inicial admite un `-` inicial solo en Corriente. Se filtra lo que se escribe y lo que se pega; el servidor sigue validando.
+- 2026-12-03: «Fecha de inicio de este pago programado» con dos selectores nativos (mes en español y año, del actual a 5 años después), con ayuda dinámica; meses pasados deshabilitados en el año actual y bloqueados al editar. Se sigue enviando `starts_month` (AAAA-MM).
+- 2026-12-03: «Avisar con anticipación (días)» en las plantillas de gasto y aporte: columna `alert_days_before` (0–30, por defecto 3; las plantillas existentes quedan con 3), editable y copiada al duplicar. Las alertas del panel avisan desde esa distancia (incluye hoy: «vence hoy», «vence mañana», «vence en N días (fecha)») y cuando vencen («vencido hace N días»); los ingresos solo como «sin confirmar».
+- 2026-12-03: «Pagos próximos» del panel permite registrar el pago de cada ocurrencia («Registrar pago / ingreso / aporte») con el mismo modal y los mismos datos que la página Pagos programados.
+- 2026-12-03: Gráfico de línea con puntos en «Ahorro / inversiones»: total de las cuentas de inversión activas al cierre de cada mes (últimos 6 meses desde la creación de la más antigua, en America/Guayaquil; el mes actual con el saldo de hoy), con tabla de datos. Token `--role-chart-investment` (`data-teal-color-emphasis` de `@primer/primitives` 11.10.0: #179b9b claro, #106c70 oscuro).
+- 2026-12-03: Subcategorías en un desplegable «Subcategorías (N)» por tarjeta, cerrado por defecto.
+- 2026-12-03: El diálogo de borrar categoría muestra cuántos pagos programados (activos y archivados) la usan y qué les pasará; reasignar los mueve a la categoría destino y borrar los deja sin categoría.
+- 2026-12-03: Pruebas de entradas de alerta, panel (avisos, pago desde el panel, inversiones), mensajes de validación en español y borrado de categorías con plantillas.
 
 ### Eliminado
 - 2026-11-29: Componentes antiguos de navegación del kit sin uso: `app-shell`, `app-content`, `app-sidebar`, `app-sidebar-header`, `app-header`, `nav-main`, `nav-footer`, `nav-user`, `user-menu-content`, `user-info`, `breadcrumbs` y `app-logo`.
@@ -74,6 +82,13 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-12-02: El aviso al borrar una categoría con movimientos concuerda en número («1 movimiento activo»).
 - 2026-12-02: Pruebas ajustadas por la regla del saldo inicial: `BalancesTest` («Vacía» pasa a Corriente), `AccountsPageTest` («Efectivo» con -10 pasa a «Sobregiro», Corriente), `AccountActionsTest` (la cuenta con saldo inicial negativo pasa a Corriente y se añade el rechazo en Efectivo) y `DashboardDataTest` (la inversión negativa se inserta como fila heredada y «Archivada» pasa a Corriente). `DemoDataSeederTest` pasa de 29 a 30 movimientos por el pago del agua de demostración.
 - 2026-12-02: Los mensajes de commit se escriben en español (pedido explícito del usuario).
+- 2026-12-03: Panel General en dos filas: gastos, ingresos y ahorro / inversiones arriba, del mismo alto; Alertas (un tercio) y Pagos próximos (dos tercios, en dos columnas desde `xl`) debajo, alineadas arriba y con desplazamiento interno accesible. Reemplaza la cuadrícula con `auto-fill`.
+- 2026-12-03: La nota sobre la deuda actual de las tarjetas solo aparece si «Pagos próximos» incluye alguna tarjeta.
+- 2026-12-03: El botón «Nuevo movimiento» ya no aparece en Cuentas y tarjetas (solo en General y Movimientos).
+- 2026-12-03: Las tarjetas de Categorías y de Cuentas y tarjetas se alinean arriba y no se estiran al alto de la fila.
+- 2026-12-03: Al pagar un aporte, «Hacia» solo ofrece cuentas de Inversión activas.
+- 2026-12-03: Pruebas ajustadas: `DashboardScheduledTest` (nuevo texto de la alerta de vencido), `ScheduledPaymentsTest` (la petición de plantilla lleva `alert_days_before`) y `CategoryDeletionTest` (el resumen de borrado incluye los conteos de plantillas).
+- 2026-12-03: Verificación final: la suite completa, `vp check`, `vp lint` y el build se corren una vez, después de la última modificación de código.
 
 ### Corregido
 - 2026-11-28: `podman exec` fallaba en los contenedores creados por `podman compose` (`crun: write to /proc/self/oom_score_adj: Permission denied`) porque un proceso sin privilegios no puede bajar su `oom_score_adj` y los contenedores se creaban con un valor menor que el de la sesión. Se resolvió fijando `oom_score_adj` en los servicios de compose (`OOM_SCORE_ADJ`, exportado por `./dev`); `./dev shell`, `./dev artisan` y `./dev psql` dejaron de usar contenedores efímeros (`run --rm`) y volvieron a `podman exec`.
@@ -81,6 +96,7 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: Los anillos de foco de botones, campos y casillas se ven con opacidad completa y con contraste mínimo de 3:1 en claro y en oscuro.
 - 2026-11-29: Los colores fijos de los componentes editados (mensaje de error de campo, texto del botón destructivo y fondo detrás de diálogos y cajón) usan los tokens semánticos.
 - 2026-12-02: Una cuenta de Efectivo, Ahorros, Inversión u Otro ya no puede crearse con saldo inicial negativo (`AccountService`); solo Corriente y las tarjetas.
+- 2026-12-03: Los errores de las reglas `max`, `between` y `Rule::enum` salían en inglés en todos los formularios: el trait de mensajes usaba claves planas (`max.string`, `between.numeric`) y la clave `enum`, que Laravel no aplica. Ahora usa arreglos por tipo y la clase de la regla; se añadieron `in`, `date_format` y `different`.
 ### Problemas conocidos
 - 2026-11-28: Las pantallas del kit (inicio de sesión, ajustes) siguen en inglés hasta un prompt de traducción posterior.
 - 2026-11-29: Las pantallas de Ajustes siguen en inglés y con el estilo del kit hasta un prompt de traducción.
@@ -94,5 +110,4 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: Editar un movimiento cuya cuenta está archivada muestra la cuenta, pero el servicio rechaza guardarlo mientras siga archivada.
 - 2026-11-29: El botón de cerrar (X) de los diálogos y hojas del kit mide menos de 44 px; el modal de movimientos ofrece además "Cancelar" de 44 px.
 - 2026-11-29: Entre series vecinas del gráfico de gastos el contraste por luminosidad es de 1.48 a 1.52:1. La paleta de Primer no permite 2:1 con tonos que cumplan 3:1 contra la superficie; las series se distinguen por el tono, el borde de la superficie, el tooltip y la tabla.
-- 2026-12-02: Los mensajes de `SpanishValidationMessages` para reglas de tamaño (`between.numeric`, `max.string`) usan claves planas que Laravel no aplica: esos errores salen en inglés en los formularios existentes (cuentas, categorías, movimientos). Reportado, sin corregir; el formulario de plantillas define su propio mensaje de `between`.
 - 2026-12-02: El selector de cuentas no permite quitar una cuenta elegida; en el modal de plantilla se añadió el botón «Quitar cuenta».
