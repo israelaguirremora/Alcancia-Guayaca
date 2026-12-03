@@ -177,7 +177,7 @@ it('reports field errors in Spanish', function () {
     ]))->assertSessionHasErrors([
         'name' => 'El campo nombre es obligatorio.',
         'amount_min' => 'Monto inválido: "1,234.5". Usa solo números, con punto o coma para hasta 2 decimales y sin separador de miles (por ejemplo 1234.56).',
-        'duration_value' => 'El campo cantidad es obligatorio.',
+        'duration_value' => 'El campo duración es obligatorio.',
         'day_from' => 'El campo día límite debe estar entre 1 y 31.',
     ]);
 

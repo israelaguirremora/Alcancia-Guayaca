@@ -523,7 +523,7 @@ function TemplateForm({
             {/* 2. Kind (and the investment account of a contribution) */}
             <RadioGroup
                 name="kind"
-                legend="Tipo"
+                legend="¿Qué tipo de pago es?"
                 options={KINDS}
                 value={data.kind}
                 onChange={changeKind}
@@ -567,7 +567,7 @@ function TemplateForm({
             {!isOnce && (
                 <RadioGroup
                     name="duration"
-                    legend="Duración"
+                    legend="Cuánto dura"
                     columns={2}
                     options={[
                         { value: 'permanent', label: 'Permanente' },
@@ -581,7 +581,7 @@ function TemplateForm({
                         <div className="mt-2 grid gap-4 sm:grid-cols-2">
                             <Field
                                 id="template-duration-value"
-                                label="Cantidad"
+                                label="Duración"
                                 error={errors.duration_value}
                             >
                                 <NumericInput
@@ -601,7 +601,7 @@ function TemplateForm({
                             </Field>
                             <Field
                                 id="template-duration-unit"
-                                label="Unidad"
+                                label="Unidad de tiempo"
                                 error={errors.duration_unit}
                             >
                                 <NativeSelect
@@ -646,7 +646,10 @@ function TemplateForm({
                 columns={2}
                 options={[
                     { value: 'fixed', label: 'Monto fijo' },
-                    { value: 'range', label: 'Monto variable' },
+                    {
+                        value: 'range',
+                        label: 'Monto variable (entre un mínimo y un máximo)',
+                    },
                 ]}
                 value={data.amount_mode}
                 onChange={(value) => form.setData('amount_mode', value)}
@@ -657,7 +660,7 @@ function TemplateForm({
                         id="template-amount-min"
                         label={
                             data.amount_mode === 'range'
-                                ? 'Desde (USD)'
+                                ? 'Monto mínimo'
                                 : 'Monto (USD)'
                         }
                         error={errors.amount_min}
@@ -685,7 +688,7 @@ function TemplateForm({
                     {data.amount_mode === 'range' && (
                         <Field
                             id="template-amount-max"
-                            label="Hasta (USD)"
+                            label="Monto máximo"
                             error={errors.amount_max}
                         >
                             <NumericInput
@@ -734,10 +737,10 @@ function TemplateForm({
                     }
                 >
                     <legend className="mb-1.5 text-sm leading-none font-medium">
-                        Se espera entre el día [x] y el día [y]
+                        Días del mes en que se espera
                     </legend>
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <Field id="template-day-from" label="Desde el día">
+                        <Field id="template-day-from" label="Día inicial">
                             <NumericInput
                                 id="template-day-from"
                                 kind="integer"
@@ -753,7 +756,7 @@ function TemplateForm({
                                 aria-describedby={daysDescribedBy}
                             />
                         </Field>
-                        <Field id="template-day-to" label="Hasta el día">
+                        <Field id="template-day-to" label="Día final">
                             <NumericInput
                                 id="template-day-to"
                                 kind="integer"
@@ -772,7 +775,8 @@ function TemplateForm({
                         id="template-days-hint"
                         className="text-sm text-muted-foreground"
                     >
-                        Un día 31 en un mes más corto se toma como el último día
+                        Se espera que llegue entre estos dos días del mes. Un
+                        día 31 en un mes más corto se toma como el último día
                         del mes.
                     </p>
                     <FieldError
@@ -840,6 +844,8 @@ function TemplateForm({
                     <div className="grid gap-2">
                         <AccountCombobox
                             id="template-account"
+                            // Expenses: «Pagado con»; incomes: «Depositado en» (a
+                            // contribution has no prefill section).
                             label={isIncome ? 'Depositado en' : 'Pagado con'}
                             options={prefillAccounts}
                             value={data.account_id}
