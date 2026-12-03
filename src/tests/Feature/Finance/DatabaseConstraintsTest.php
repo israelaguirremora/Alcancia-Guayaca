@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\DB;
 function insertTransaction(int $accountId, string $type, int $amount, ?string $nature = null, ?string $transferId = null): void
 {
     DB::insert(
-        'INSERT INTO transactions (account_id, type, amount_cents, occurred_on, nature, transfer_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, now(), now())',
-        [$accountId, $type, $amount, '2026-11-10', $nature, $transferId],
+        'INSERT INTO transactions (user_id, account_id, type, amount_cents, occurred_on, nature, transfer_id, created_at, updated_at)
+         VALUES ((SELECT user_id FROM accounts WHERE id = ?), ?, ?, ?, ?, ?, ?, now(), now())',
+        [$accountId, $accountId, $type, $amount, '2026-11-10', $nature, $transferId],
     );
 }
 

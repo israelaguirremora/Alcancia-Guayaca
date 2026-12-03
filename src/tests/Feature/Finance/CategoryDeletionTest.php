@@ -136,7 +136,7 @@ it('rejects an invalid reassignment target', function (string $case, string $mes
 ]);
 
 describe('http', function () {
-    beforeEach(fn () => $this->actingAs(User::factory()->create()));
+    beforeEach(fn () => $this->actingAs(ensureOwner()));
 
     it('returns the deletion summary as read-only JSON', function () {
         expenseIn($this->power);
@@ -172,9 +172,11 @@ describe('http', function () {
 });
 
 it('redirects guests to login on the delete routes', function (string $method, string $routeName) {
+    auth()->logout();
+
     $this->call($method, route($routeName, $this->home))->assertRedirect(route('login'));
 
-    expect(Category::whereKey($this->home->id)->exists())->toBeTrue();
+    expect(Category::acrossAllUsers()->whereKey($this->home->id)->exists())->toBeTrue();
 })->with([
     ['GET', 'categories.deletion'],
     ['DELETE', 'categories.destroy'],

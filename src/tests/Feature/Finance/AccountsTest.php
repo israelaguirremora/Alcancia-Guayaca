@@ -9,6 +9,7 @@ use App\Models\Account;
 
 beforeEach(function () {
     freezeGuayaquil('2026-11-15 12:00');
+    ensureOwner();
 });
 
 it('stores a card opening debt as a negative balance and reports it as debt', function () {

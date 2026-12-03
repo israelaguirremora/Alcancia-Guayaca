@@ -353,6 +353,7 @@ describe('update and destroy', function () {
 it('redirects guests to login on every movement route', function (string $method, string $routeName, bool $withMovement) {
     $bank = makeAccount('Banco');
     $income = app(TransactionService::class)->recordIncome($bank, null, money('1'), '2026-11-10');
+    auth()->logout();
 
     $this->call($method, route($routeName, $withMovement ? $income : []))->assertRedirect(route('login'));
 })->with([

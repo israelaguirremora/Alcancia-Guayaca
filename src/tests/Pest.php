@@ -8,6 +8,7 @@ use App\Finance\CategoryService;
 use App\Finance\Money;
 use App\Models\Account;
 use App\Models\Category;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -67,13 +68,34 @@ function freezeGuayaquil(string $dateTime): void
     test()->travelTo(CarbonImmutable::parse($dateTime, 'America/Guayaquil'));
 }
 
+/**
+ * Domain rows always have an owner: when no user is authenticated yet, act
+ * as the test's first user (creating one if needed). Tests that need several
+ * users or a guest authenticate or log out explicitly.
+ */
+function ensureOwner(): User
+{
+    if (auth()->check()) {
+        return auth()->user();
+    }
+
+    $user = User::query()->orderBy('id')->first() ?? User::factory()->create();
+    test()->actingAs($user);
+
+    return $user;
+}
+
 function makeAccount(string $name = 'Banco', AccountType $type = AccountType::Savings, string $opening = '0'): Account
 {
+    ensureOwner();
+
     return app(AccountService::class)->create($name, $type, Money::parseSigned($opening));
 }
 
 function makeCard(string $name = 'Tarjeta', string $debt = '0', int $cutoffDay = 15, int $paymentDueDay = 5, int $alertDaysBefore = 5): Account
 {
+    ensureOwner();
+
     return app(AccountService::class)->create(
         $name, AccountType::CreditCard, Money::parse($debt), null, $cutoffDay, $paymentDueDay, $alertDaysBefore,
     );
@@ -81,6 +103,8 @@ function makeCard(string $name = 'Tarjeta', string $debt = '0', int $cutoffDay =
 
 function makeCategory(string $name, CategoryKind $kind): Category
 {
+    ensureOwner();
+
     return app(CategoryService::class)->create($name, $kind);
 }
 

@@ -11,6 +11,7 @@ it('redirects guests to login on every new route', function (string $method, str
     ];
 
     $url = route($routeName, $parameter ? [$parameter => $models[$parameter]] : []);
+    auth()->logout();
 
     $this->call($method, $url)->assertRedirect(route('login'));
 })->with([
