@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Concerns;
 
+use Illuminate\Validation\Rules\Enum;
+
 /**
  * Spanish messages for the validation rules used by the app's own forms
  * (no translation packages).
@@ -38,6 +40,8 @@ trait SpanishValidationMessages
             ],
             'boolean' => 'El campo :attribute debe ser verdadero o falso.',
             'enum' => 'El valor seleccionado en :attribute no es válido.',
+            // Rule objects (Rule::enum) are looked up by their class name.
+            Enum::class => 'El valor seleccionado en :attribute no es válido.',
             'exists' => 'El valor seleccionado en :attribute no existe.',
             'in' => 'El valor seleccionado en :attribute no es válido.',
             'date_format' => 'El campo :attribute no tiene el formato de fecha esperado (:format).',

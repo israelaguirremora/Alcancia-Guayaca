@@ -6,6 +6,7 @@ use App\Finance\Money;
 use App\Finance\ScheduledPaymentService;
 use App\Finance\TemplateData;
 use App\Models\User;
+use Illuminate\Support\ViewErrorBag;
 
 /**
  * Every validation message of the last request (all bags).
@@ -22,9 +23,17 @@ function validationMessages(): array
 
     $messages = [];
 
-    foreach ($errors->getBags() as $bag) {
-        array_push($messages, ...$bag->all());
-    }
+    // A ViewErrorBag, or a plain array of bags / fields (depending on how
+    // the session stores them): collect every string message.
+    $source = $errors instanceof ViewErrorBag
+        ? array_map(fn ($bag) => $bag->all(), $errors->getBags())
+        : $errors;
+
+    array_walk_recursive($source, function ($message) use (&$messages) {
+        if (is_string($message)) {
+            $messages[] = $message;
+        }
+    });
 
     return $messages;
 }
