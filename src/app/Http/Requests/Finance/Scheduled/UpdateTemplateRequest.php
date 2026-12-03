@@ -11,7 +11,7 @@ use App\Models\PaymentTemplate;
  */
 class UpdateTemplateRequest extends TemplateRequest
 {
-    public function data(): TemplateData
+    public function templateInput(): TemplateData
     {
         $template = $this->template();
 

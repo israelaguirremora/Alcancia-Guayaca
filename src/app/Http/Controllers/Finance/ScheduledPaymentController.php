@@ -32,12 +32,12 @@ class ScheduledPaymentController extends Controller
 
     public function storeTemplate(StoreTemplateRequest $request): RedirectResponse
     {
-        return $this->attempt(fn () => $this->scheduled->create($request->data()), 'Plantilla creada.');
+        return $this->attempt(fn () => $this->scheduled->create($request->templateInput()), 'Plantilla creada.');
     }
 
     public function updateTemplate(UpdateTemplateRequest $request, PaymentTemplate $template): RedirectResponse
     {
-        return $this->attempt(fn () => $this->scheduled->update($template, $request->data()), 'Plantilla actualizada. Los cambios rigen desde este mes.');
+        return $this->attempt(fn () => $this->scheduled->update($template, $request->templateInput()), 'Plantilla actualizada. Los cambios rigen desde este mes.');
     }
 
     public function archiveTemplate(PaymentTemplate $template): RedirectResponse

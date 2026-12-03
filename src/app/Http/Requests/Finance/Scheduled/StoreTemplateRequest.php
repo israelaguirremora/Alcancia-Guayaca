@@ -22,7 +22,7 @@ class StoreTemplateRequest extends TemplateRequest
         ];
     }
 
-    public function data(): TemplateData
+    public function templateInput(): TemplateData
     {
         return $this->templateData(
             $this->validated('kind'),
