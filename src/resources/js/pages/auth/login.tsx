@@ -24,7 +24,7 @@ function errorProps(id: string, error?: string) {
 /**
  * Simple centered login: email, password, "Entrar" and the link to recover
  * the password (it leads to "Servicio no disponible"). No "remember me" and
- * no registration link; passkey login is not offered here.
+ * no registration link.
  */
 export default function Login({ status }: Props) {
     return (

@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 
-test('security page is displayed without two factor authentication', function () {
+test('security page is displayed without two factor authentication or passkeys', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -14,8 +14,9 @@ test('security page is displayed without two factor authentication', function ()
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('settings/security')
-            ->where('canManagePasskeys', true)
-            ->where('passkeys', [])
+            ->has('passwordRules')
+            ->missing('canManagePasskeys')
+            ->missing('passkeys')
             ->missing('canManageTwoFactor')
             ->missing('twoFactorEnabled'),
         );
@@ -29,8 +30,9 @@ test('security page requires password confirmation', function () {
         ->assertRedirect(route('password.confirm'));
 });
 
-test('two factor authentication is disabled', function () {
-    expect(Features::enabled(Features::twoFactorAuthentication()))->toBeFalse();
+test('two factor authentication and passkeys are disabled', function () {
+    expect(Features::enabled(Features::twoFactorAuthentication()))->toBeFalse()
+        ->and(Features::enabled(Features::passkeys()))->toBeFalse();
 
     $this->get('/two-factor-challenge')->assertNotFound();
 });
