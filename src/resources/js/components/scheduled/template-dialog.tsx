@@ -81,6 +81,7 @@ const FIELD_IDS: Record<string, string> = {
     account_id: 'template-account',
     category_id: 'template-category',
     nature: 'template-nature',
+    alert_days_before: 'template-alert-days',
 };
 
 function emptyValues(currentMonth: string): TemplateFormValues {
@@ -100,6 +101,7 @@ function emptyValues(currentMonth: string): TemplateFormValues {
         account_id: null,
         category_id: null,
         nature: null,
+        alert_days_before: '3',
     };
 }
 
@@ -797,6 +799,32 @@ function TemplateForm({
                         {...describedBy(
                             'template-day-to',
                             errors.day_to ?? errors.day_from,
+                            true,
+                        )}
+                    />
+                </Field>
+            )}
+
+            {/* Advance alert (expenses and contributions; incomes have none) */}
+            {!isIncome && (
+                <Field
+                    id="template-alert-days"
+                    label="Avisar con anticipación (días)"
+                    error={errors.alert_days_before}
+                    hint="Cuántos días antes de la fecha límite aparece una alerta en el panel. 0 = solo avisar si ya venció."
+                >
+                    <NumericInput
+                        id="template-alert-days"
+                        kind="integer"
+                        maxDigits={2}
+                        className="h-11 md:h-10"
+                        value={data.alert_days_before}
+                        onValueChange={(value) =>
+                            form.setData('alert_days_before', value)
+                        }
+                        {...describedBy(
+                            'template-alert-days',
+                            errors.alert_days_before,
                             true,
                         )}
                     />

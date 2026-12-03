@@ -55,6 +55,7 @@ function templatePayload(array $overrides = []): array
         'account_id' => null,
         'category_id' => null,
         'nature' => 'necessary',
+        'alert_days_before' => '3',
         ...$overrides,
     ];
 }
@@ -324,4 +325,24 @@ it('applies the movement form rules when paying', function () {
         'nature' => 'El campo naturaleza no aplica en este caso.',
         'occurred_on' => 'No se pueden registrar movimientos con fecha futura.',
     ]);
+});
+
+it('validates the alert days in Spanish and ignores them for an income', function () {
+    $this->post(route('scheduled.templates.store'), templatePayload(['alert_days_before' => '31']))
+        ->assertSessionHasErrors(['alert_days_before' => 'El campo avisar con anticipación (días) debe estar entre 0 y 30.']);
+
+    $this->post(route('scheduled.templates.store'), templatePayload(['alert_days_before' => '']))
+        ->assertSessionHasErrors(['alert_days_before' => 'El campo avisar con anticipación (días) es obligatorio.']);
+
+    $this->post(route('scheduled.templates.store'), templatePayload(['kind' => 'income', 'nature' => null, 'day_from' => '14', 'day_to' => '17', 'alert_days_before' => '99']))
+        ->assertSessionHasNoErrors();
+
+    expect(PaymentTemplate::sole()->alert_days_before)->toBe(3);
+});
+
+it('copies the alert days in the template values (edit and duplicate)', function () {
+    httpTemplate(['alertDaysBefore' => 9]);
+
+    $this->get(route('scheduled.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('templates.active.0.values.alert_days_before', '9'));
 });

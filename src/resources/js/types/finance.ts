@@ -155,6 +155,7 @@ export type TemplateFormValues = {
     account_id: number | null;
     category_id: number | null;
     nature: string | null;
+    alert_days_before: string;
 };
 
 export type TemplateRow = {
