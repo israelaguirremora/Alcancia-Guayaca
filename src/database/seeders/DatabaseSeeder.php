@@ -2,18 +2,17 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
-     * Seed the application's database.
+     * Nothing is seeded globally: every domain row has an owner. Users are
+     * created with `usuario:crear` (which copies the category catalog) and
+     * demo data with `demo:sembrar {correo}`.
      */
     public function run(): void
     {
-        $this->call(DefaultCatalogSeeder::class);
+        //
     }
 }
