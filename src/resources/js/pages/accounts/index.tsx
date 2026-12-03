@@ -206,7 +206,7 @@ function AccountList({
     }
 
     return (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {items.map((account) => (
                 <AccountItem
                     key={account.id}
@@ -348,5 +348,4 @@ export default function AccountsIndex({
 
 AccountsIndex.layout = {
     title: 'Cuentas y tarjetas',
-    showNewMovement: true,
 };
