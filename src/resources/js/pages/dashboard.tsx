@@ -1,4 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 import {
     CalendarClock,
     CircleAlert,
@@ -13,8 +14,13 @@ import type {
     ChartMonth,
     ChartPoint,
     ChartSeries,
+    InvestmentPoint,
 } from '@/components/dashboard/charts';
-import { DashboardCard, MonthlyBarChart } from '@/components/dashboard/charts';
+import {
+    DashboardCard,
+    InvestmentLineChart,
+    MonthlyBarChart,
+} from '@/components/dashboard/charts';
 import { cn } from '@/lib/utils';
 import { useMovementDialog } from '@/components/movements/movement-dialog';
 import { Button } from '@/components/ui/button';
@@ -157,6 +163,7 @@ type Props = {
     savings: {
         accounts: { id: number; name: string; balance_formatted: string }[];
         total_formatted: string;
+        history: InvestmentPoint[];
     };
 };
 
@@ -172,6 +179,34 @@ function NoRuleNotice() {
                 Configurarlo en Cuentas y tarjetas
             </Link>
         </p>
+    );
+}
+
+/**
+ * Scrollable region with a maximum height: focusable (tabindex) so it can
+ * be scrolled with the keyboard, named, and with a visible focus ring.
+ */
+function ScrollRegion({
+    label,
+    className,
+    children,
+}: {
+    label: string;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <div
+            role="region"
+            aria-label={label}
+            tabIndex={0}
+            className={cn(
+                'max-h-96 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
+                className,
+            )}
+        >
+            {children}
+        </div>
     );
 }
 
@@ -206,203 +241,248 @@ export default function Dashboard({
         <>
             <Head title="General" />
 
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
-                <DashboardCard title="Gastos por mes y naturaleza">
-                    {expenses.has_data ? (
-                        <MonthlyBarChart
-                            title="Gastos por mes y naturaleza"
-                            description={`Barras apiladas de ${range}: cada barra es el total de gastos del mes, dividido en necesario, gusto, imprevisto y, si existe, sin clasificar. Incluye compras con tarjeta; no incluye transferencias.`}
-                            months={months}
-                            series={expenses.series}
-                            totals={expenses.totals}
-                        />
-                    ) : (
-                        <EmptyState>
-                            Aún no hay gastos en los últimos tres meses.
-                        </EmptyState>
-                    )}
-                </DashboardCard>
-
-                <DashboardCard title="Ingresos por mes">
-                    {income.has_data ? (
-                        <MonthlyBarChart
-                            title="Ingresos por mes"
-                            description={`Barras con el total de ingresos de cada mes, de ${range}. No incluye transferencias.`}
-                            months={months}
-                            series={[
-                                {
-                                    key: 'income',
-                                    label: 'Ingresos',
-                                    values: income.totals,
-                                },
-                            ]}
-                            totals={income.totals}
-                        />
-                    ) : (
-                        <EmptyState>
-                            Aún no hay ingresos en los últimos tres meses.
-                        </EmptyState>
-                    )}
-                </DashboardCard>
-
-                <DashboardCard title="Pagos próximos">
-                    {payments.length === 0 ? (
-                        <EmptyState>
-                            No tienes tarjetas de crédito activas ni pagos
-                            programados pendientes.
-                        </EmptyState>
-                    ) : (
-                        <ul className="grid gap-3">
-                            {payments.map((payment) =>
-                                payment.type === 'occurrence' ? (
-                                    <OccurrenceItem
-                                        key={payment.key}
-                                        payment={payment}
-                                    />
-                                ) : (
-                                    <li
-                                        key={payment.key}
-                                        className="flex items-start gap-3 rounded-lg border border-border p-3"
-                                    >
-                                        <CreditCard
-                                            className="mt-0.5 size-5 shrink-0 text-muted-foreground"
-                                            aria-hidden="true"
+            <div className="grid gap-4">
+                {/* Row 1: the three charts, same height among them. */}
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <DashboardCard title="Gastos por mes y naturaleza">
+                        {expenses.has_data ? (
+                            <MonthlyBarChart
+                                title="Gastos por mes y naturaleza"
+                                description={`Barras apiladas de ${range}: cada barra es el total de gastos del mes, dividido en necesario, gusto, imprevisto y, si existe, sin clasificar. Incluye compras con tarjeta; no incluye transferencias.`}
+                                months={months}
+                                series={expenses.series}
+                                totals={expenses.totals}
+                            />
+                        ) : (
+                            <EmptyState>
+                                Aún no hay gastos en los últimos tres meses.
+                            </EmptyState>
+                        )}
+                    </DashboardCard>
+                    <DashboardCard title="Ingresos por mes">
+                        {income.has_data ? (
+                            <MonthlyBarChart
+                                title="Ingresos por mes"
+                                description={`Barras con el total de ingresos de cada mes, de ${range}. No incluye transferencias.`}
+                                months={months}
+                                series={[
+                                    {
+                                        key: 'income',
+                                        label: 'Ingresos',
+                                        values: income.totals,
+                                    },
+                                ]}
+                                totals={income.totals}
+                            />
+                        ) : (
+                            <EmptyState>
+                                Aún no hay ingresos en los últimos tres meses.
+                            </EmptyState>
+                        )}
+                    </DashboardCard>
+                    <div className="grid md:col-span-2 xl:col-span-1">
+                        <DashboardCard title="Ahorro / inversiones">
+                            {savings.accounts.length === 0 ? (
+                                <EmptyState>
+                                    No tienes cuentas de inversión o fideicomiso
+                                    activas.
+                                </EmptyState>
+                            ) : (
+                                <>
+                                    {savings.history.length > 0 && (
+                                        <InvestmentLineChart
+                                            title="Total de inversiones por mes"
+                                            description={`Línea con puntos del total de las cuentas de inversión activas al cierre de cada mes, de ${savings.history[0].long_label} a ${savings.history[savings.history.length - 1].long_label}; el mes actual usa el saldo de hoy.`}
+                                            points={savings.history}
                                         />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="font-medium">
-                                                {payment.name}
-                                            </p>
-                                            {!payment.has_debt ? (
-                                                <>
-                                                    <p className="text-sm">
-                                                        Sin pago pendiente
-                                                    </p>
-                                                    {payment.debt_label ===
-                                                        'Saldo a favor' && (
-                                                        <p className="text-sm text-muted-foreground">
-                                                            Saldo a favor:{' '}
-                                                            <span className="font-semibold text-foreground tabular-nums">
-                                                                {
-                                                                    payment.debt_formatted
-                                                                }
-                                                            </span>
-                                                        </p>
-                                                    )}
-                                                    {!payment.has_rule && (
-                                                        <NoRuleNotice />
-                                                    )}
-                                                </>
-                                            ) : payment.has_rule ? (
-                                                <>
-                                                    <p className="text-sm">
-                                                        {payment.days_label} ·{' '}
-                                                        {payment.due_label}
-                                                    </p>
-                                                    <p className="text-sm text-muted-foreground">
-                                                        {payment.debt_label}:{' '}
-                                                        <span className="font-semibold text-foreground tabular-nums">
-                                                            {
-                                                                payment.debt_formatted
-                                                            }
+                                    )}
+                                    {savings.history.length === 1 && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Aún hay un solo mes de historial.
+                                        </p>
+                                    )}
+                                    <ScrollRegion
+                                        label="Saldos por cuenta de inversión"
+                                        className="max-h-48"
+                                    >
+                                        <dl className="grid gap-2 text-sm">
+                                            {savings.accounts.map((account) => (
+                                                <div
+                                                    key={account.id}
+                                                    className="flex items-center justify-between gap-3"
+                                                >
+                                                    <dt className="flex min-w-0 items-center gap-2">
+                                                        <PiggyBank
+                                                            className="size-4 shrink-0 text-muted-foreground"
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span className="truncate">
+                                                            {account.name}
                                                         </span>
-                                                    </p>
-                                                </>
-                                            ) : (
-                                                <NoRuleNotice />
-                                            )}
-                                        </div>
-                                    </li>
-                                ),
+                                                    </dt>
+                                                    <dd className="tabular-nums">
+                                                        {
+                                                            account.balance_formatted
+                                                        }
+                                                    </dd>
+                                                </div>
+                                            ))}
+                                            <div className="flex items-center justify-between gap-3 border-t border-border pt-2 font-semibold">
+                                                <dt>Total</dt>
+                                                <dd className="tabular-nums">
+                                                    {savings.total_formatted}
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                    </ScrollRegion>
+                                </>
                             )}
-                        </ul>
-                    )}
-                    {payments.some((payment) => payment.type === 'card') && (
-                        <p className="text-xs text-muted-foreground">
-                            La deuda actual es el saldo de hoy de la tarjeta, no
-                            el monto del estado de cuenta.
-                        </p>
-                    )}
-                    <Link
-                        href={scheduledIndex()}
-                        className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-accent-fg underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"
-                    >
-                        Ver todos los pagos programados
-                    </Link>
-                </DashboardCard>
+                        </DashboardCard>
+                    </div>
+                </div>
 
-                <DashboardCard title="Alertas">
-                    {alerts.length === 0 ? (
-                        <EmptyState>No hay alertas.</EmptyState>
-                    ) : (
-                        <ul className="grid gap-3">
-                            {alerts.map((alert) => {
-                                const style = ALERT_STYLE[alert.level];
-                                const Icon = style.icon;
+                {/* Row 2: alerts (1/3) and upcoming payments (2/3); neither
+                    stretches to its neighbour. */}
+                <div className="grid items-start gap-4 lg:grid-cols-3">
+                    <DashboardCard title="Alertas">
+                        {alerts.length === 0 ? (
+                            <EmptyState>No hay alertas.</EmptyState>
+                        ) : (
+                            <ScrollRegion label="Lista de alertas">
+                                <ul className="grid gap-3">
+                                    {alerts.map((alert) => {
+                                        const style = ALERT_STYLE[alert.level];
+                                        const Icon = style.icon;
 
-                                return (
-                                    <li
-                                        key={alert.key}
-                                        className={cn(
-                                            'flex items-start gap-3 rounded-lg border p-3 text-sm',
-                                            style.className,
+                                        return (
+                                            <li
+                                                key={alert.key}
+                                                className={cn(
+                                                    'flex items-start gap-3 rounded-lg border p-3 text-sm',
+                                                    style.className,
+                                                )}
+                                            >
+                                                <Icon
+                                                    className="mt-0.5 size-5 shrink-0"
+                                                    aria-hidden="true"
+                                                />
+                                                <div>
+                                                    <p className="font-semibold">
+                                                        <span className="sr-only">
+                                                            {style.label}:{' '}
+                                                        </span>
+                                                        {alert.title}
+                                                    </p>
+                                                    <p>{alert.message}</p>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </ScrollRegion>
+                        )}
+                    </DashboardCard>
+                    <div className="lg:col-span-2">
+                        <DashboardCard title="Pagos próximos">
+                            {payments.length === 0 ? (
+                                <EmptyState>
+                                    No tienes tarjetas de crédito activas ni
+                                    pagos programados pendientes.
+                                </EmptyState>
+                            ) : (
+                                <ScrollRegion label="Lista de pagos próximos">
+                                    <ul className="grid gap-3 xl:grid-cols-2">
+                                        {payments.map((payment) =>
+                                            payment.type === 'occurrence' ? (
+                                                <OccurrenceItem
+                                                    key={payment.key}
+                                                    payment={payment}
+                                                />
+                                            ) : (
+                                                <li
+                                                    key={payment.key}
+                                                    className="flex items-start gap-3 rounded-lg border border-border p-3"
+                                                >
+                                                    <CreditCard
+                                                        className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+                                                        aria-hidden="true"
+                                                    />
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="font-medium">
+                                                            {payment.name}
+                                                        </p>
+                                                        {!payment.has_debt ? (
+                                                            <>
+                                                                <p className="text-sm">
+                                                                    Sin pago
+                                                                    pendiente
+                                                                </p>
+                                                                {payment.debt_label ===
+                                                                    'Saldo a favor' && (
+                                                                    <p className="text-sm text-muted-foreground">
+                                                                        Saldo a
+                                                                        favor:{' '}
+                                                                        <span className="font-semibold text-foreground tabular-nums">
+                                                                            {
+                                                                                payment.debt_formatted
+                                                                            }
+                                                                        </span>
+                                                                    </p>
+                                                                )}
+                                                                {!payment.has_rule && (
+                                                                    <NoRuleNotice />
+                                                                )}
+                                                            </>
+                                                        ) : payment.has_rule ? (
+                                                            <>
+                                                                <p className="text-sm">
+                                                                    {
+                                                                        payment.days_label
+                                                                    }{' '}
+                                                                    ·{' '}
+                                                                    {
+                                                                        payment.due_label
+                                                                    }
+                                                                </p>
+                                                                <p className="text-sm text-muted-foreground">
+                                                                    {
+                                                                        payment.debt_label
+                                                                    }
+                                                                    :{' '}
+                                                                    <span className="font-semibold text-foreground tabular-nums">
+                                                                        {
+                                                                            payment.debt_formatted
+                                                                        }
+                                                                    </span>
+                                                                </p>
+                                                            </>
+                                                        ) : (
+                                                            <NoRuleNotice />
+                                                        )}
+                                                    </div>
+                                                </li>
+                                            ),
                                         )}
-                                    >
-                                        <Icon
-                                            className="mt-0.5 size-5 shrink-0"
-                                            aria-hidden="true"
-                                        />
-                                        <div>
-                                            <p className="font-semibold">
-                                                <span className="sr-only">
-                                                    {style.label}:{' '}
-                                                </span>
-                                                {alert.title}
-                                            </p>
-                                            <p>{alert.message}</p>
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
-                </DashboardCard>
-
-                <DashboardCard title="Ahorro / inversiones">
-                    {savings.accounts.length === 0 ? (
-                        <EmptyState>
-                            No tienes cuentas de inversión o fideicomiso
-                            activas.
-                        </EmptyState>
-                    ) : (
-                        <dl className="grid gap-2 text-sm">
-                            {savings.accounts.map((account) => (
-                                <div
-                                    key={account.id}
-                                    className="flex items-center justify-between gap-3"
-                                >
-                                    <dt className="flex min-w-0 items-center gap-2">
-                                        <PiggyBank
-                                            className="size-4 shrink-0 text-muted-foreground"
-                                            aria-hidden="true"
-                                        />
-                                        <span className="truncate">
-                                            {account.name}
-                                        </span>
-                                    </dt>
-                                    <dd className="tabular-nums">
-                                        {account.balance_formatted}
-                                    </dd>
-                                </div>
-                            ))}
-                            <div className="flex items-center justify-between gap-3 border-t border-border pt-2 font-semibold">
-                                <dt>Total</dt>
-                                <dd className="tabular-nums">
-                                    {savings.total_formatted}
-                                </dd>
-                            </div>
-                        </dl>
-                    )}
-                </DashboardCard>
+                                    </ul>
+                                </ScrollRegion>
+                            )}
+                            {payments.some(
+                                (payment) => payment.type === 'card',
+                            ) && (
+                                <p className="text-xs text-muted-foreground">
+                                    La deuda actual es el saldo de hoy de la
+                                    tarjeta, no el monto del estado de cuenta.
+                                </p>
+                            )}
+                            <Link
+                                href={scheduledIndex()}
+                                className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-accent-fg underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"
+                            >
+                                Ver todos los pagos programados
+                            </Link>
+                        </DashboardCard>
+                    </div>
+                </div>
             </div>
         </>
     );
