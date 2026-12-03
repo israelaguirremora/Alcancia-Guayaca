@@ -75,9 +75,6 @@ abstract class TemplateRequest extends FormRequest
     {
         return [
             ...$this->spanishMessages(),
-            // Size rules are looked up as "between" => [type => message].
-            'between' => ['numeric' => 'El campo :attribute debe estar entre :min y :max.'],
-            'in' => 'El valor seleccionado en :attribute no es válido.',
             'date_format' => 'El campo :attribute debe tener el formato AAAA-MM.',
             'account_id.required' => 'Elige la cuenta de inversión de destino.',
         ];

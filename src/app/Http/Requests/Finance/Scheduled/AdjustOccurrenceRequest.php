@@ -37,7 +37,7 @@ class AdjustOccurrenceRequest extends FormRequest
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
     public function messages(): array
     {

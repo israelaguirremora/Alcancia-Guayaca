@@ -18,7 +18,7 @@ class StoreMovementRequest extends MovementRequest
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
     public function messages(): array
     {
