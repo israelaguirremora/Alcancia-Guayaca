@@ -3,6 +3,7 @@ import type { InertiaLinkProps } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
     ArrowLeftRight,
+    CalendarClock,
     LayoutDashboard,
     LogOut,
     PanelLeftClose,
@@ -34,6 +35,7 @@ import { dashboard, logout } from '@/routes';
 import { index as accountsIndex } from '@/routes/accounts';
 import { index as categoriesIndex } from '@/routes/categories';
 import { index as movementsIndex } from '@/routes/movements';
+import { index as scheduledIndex } from '@/routes/scheduled';
 import { edit as editProfile } from '@/routes/profile';
 
 export const APP_SIDEBAR_ID = 'app-sidebar';
@@ -47,6 +49,11 @@ type NavItem = {
 const navItems: NavItem[] = [
     { title: 'General', href: dashboard(), icon: LayoutDashboard },
     { title: 'Movimientos', href: movementsIndex(), icon: ArrowLeftRight },
+    {
+        title: 'Pagos programados',
+        href: scheduledIndex(),
+        icon: CalendarClock,
+    },
     { title: 'Cuentas y tarjetas', href: accountsIndex(), icon: WalletCards },
     { title: 'Categorías', href: categoriesIndex(), icon: Tags },
 ];
