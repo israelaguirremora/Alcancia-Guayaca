@@ -15,12 +15,15 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 - Tarjeta de crédito: es una cuenta cuyo saldo es la deuda. Una compra con tarjeta es un gasto en la fecha de la compra (con categoría y naturaleza) y aumenta la deuda; no mueve cuentas bancarias. El pago de la tarjeta es una transferencia que reduce la deuda y NO es un gasto. No hay transferencias desde tarjetas. Se permite pagar de más (deuda negativa = saldo a favor).
 - **Saldos:** las cuentas que no son tarjeta ni Corriente (Efectivo, Ahorros, Inversión, Otro) no pueden quedar con saldo negativo por una operación; se comprueba contra el saldo de hoy en crear, editar y dar de baja. Corriente admite sobregiro. Una operación que no empeora una cuenta ya negativa se permite.
 - **Cuentas:** el par (nombre, tipo) es único entre cuentas activas.
-- **Categorías:** se pueden borrar de verdad; borrar un padre borra sus hijas; con movimientos activos hay tres salidas (archivar, reasignar, dejar sin categoría).
+- **Categorías:** se pueden borrar de verdad; borrar un padre borra sus hijas; con movimientos activos hay tres salidas (archivar, reasignar, dejar sin categoría). Las subcategorías van en un desplegable por tarjeta.
 - **Datos de prueba:** `DemoDataSeeder` es solo de desarrollo, aditivo y con nombres inventados «Demo …».
 - **Ingresos a tarjeta:** una tarjeta no es una cuenta: un ingreso suma a una cuenta, nunca a una tarjeta (aunque la tarjeta se pague desde esa cuenta). El bloqueo vive solo en el FormRequest; `TransactionService` lo acepta (hay un test que lo usa para un reembolso).
 - **Pagos programados:** plantilla (qué se espera, cada cuánto, duración, monto fijo o rango, fecha límite o ventana) y ocurrencia calculada, no guardada; solo se guarda al pagar, omitir o ajustar. El pago se vincula a UN movimiento (`transaction_id`); si el movimiento se da de baja, la ocurrencia vuelve a pendiente. Tipos: gasto, ingreso y aporte (transferencia a una cuenta de Inversión). `kind`, `recurrence` y `starts_on` no se editan; cambios en la plantilla solo rigen hacia adelante. Duración: permanente o cantidad + días/meses/años (se incluyen las ocurrencias cuya fecha límite cae antes de inicio + duración). El monto fuera de rango es un aviso, nunca un bloqueo.
 - **Diferidos con tarjeta:** no se modelan como plantilla; una compra a cuotas con tarjeta se registra como una compra. Un cargo recurrente fijo a tarjeta (por ejemplo un seguro mensual) sí puede ser plantilla de gasto.
 - **Saldo inicial:** no puede ser negativo salvo en Corriente y tarjetas (la deuda de una tarjeta se guarda como saldo negativo).
+- **Entradas numéricas:** los campos de dinero y de enteros son de texto con `inputmode`, con filtrado de teclas y pegado (dinero: dígitos y un separador decimal, máximo 2 decimales; enteros: solo dígitos). El servidor es la validación real. El saldo inicial admite `-` solo si el tipo de cuenta lo permite.
+- **Avisos de pagos programados:** cada plantilla de gasto o aporte tiene `alert_days_before` (0–30, por defecto 3); la alerta del panel aparece desde esa distancia a la fecha límite y también si venció. Ingresos: solo «sin confirmar».
+- **Panel General:** fila 1 fija con tres gráficos (gastos, ingresos, ahorro/inversiones); fila 2 con Alertas y Pagos próximos con altura máxima y desplazamiento interno. Las cuadrículas llenan el ancho de forma proporcional y las tarjetas no se estiran por sus vecinas (`items-start` en listas de tarjetas). Esto reemplaza en el panel la cuadrícula anterior con `auto-fill` y ancho mínimo.
 - Los saldos se calculan siempre (saldo inicial + movimientos) y nunca se guardan. Convención de signo: ingresos y transferencias entrantes suman; gastos y transferencias salientes restan. El saldo inicial de una tarjeta es su deuda inicial y se guarda en negativo.
 - Una transferencia son dos filas enlazadas por transfer_id; se editan y se dan de baja juntas.
 - Bajas: los movimientos usan borrado lógico; las cuentas usan archived_at. Las categorías se archivan o se borran de verdad (ver **Categorías**); fuera de eso no hay borrado físico en el dominio.
@@ -43,17 +46,18 @@ App personal de control de finanzas, de un solo usuario y uso interno. Stack: La
 - **Movimientos:** el registro rápido es un modal global (botón en la cabecera). Tipos: gasto, ingreso, transferencia; el tipo no se edita. Ingresos y salidas de transferencia no admiten tarjetas; el pago de tarjeta es una transferencia hacia ella. La naturaleza es obligatoria en el formulario de gastos. La fecha de hoy la entrega el servidor (`FinanceClock`).
 - **Gráficos:** `recharts` solo para gráficos. El frontend recibe cifras numéricas únicamente para la geometría; todo texto de dinero viene formateado del servidor. Colores de series en tokens `--role-chart-*` de la paleta de visualización de datos de Primer (sin rojo, verde, morado ni amarillo), planos en barras y leyenda, con borde del color de la superficie y tabla de datos equivalente. Animaciones desactivadas con `prefers-reduced-motion`.
 - **Selector de cuentas:** componente propio con buscador (patrón combobox); no usar `ui/select` para eso.
-- **Botón "Nuevo movimiento":** solo en General, Movimientos y Cuentas y tarjetas (no en Pagos programados; cada página lo activa con `showNewMovement` en su `.layout`).
+- **Botón "Nuevo movimiento":** solo en General y Movimientos (cada página lo activa con `showNewMovement` en su `.layout`).
 
 ## Reglas de metodología
 1. Git: PROHIBIDO `git stash`, `git rebase` y `git push`. Solo se permite `git commit`, con commits separados por tema y staging selectivo (solo los archivos del tema). Tampoco se usan comandos destructivos: `reset --hard`, `clean -f`, `checkout --`, `restore` para descartar cambios, `commit --amend`, `branch -D` ni opciones de fuerza. No se modifican remotos ni ramas.
 2. Bugs: PROHIBIDO corregir por cuenta propia bugs o errores ajenos al alcance del prompt en curso (incluye trabajo entregado en prompts anteriores). Primero se reportan y se espera decisión. Los fallos del código que se construye en el prompt actual sí se corrigen, para cumplir sus criterios, y se reportan en el resumen final.
 3. Alcance: apegarse siempre al prompt enviado. No añadir funcionalidades, dependencias ni cambios no pedidos. Si algo es ambiguo o falta información, detenerse y preguntar.
 4. Pruebas: evitar pruebas innecesarias o no solicitadas. Ejecutar solo las verificaciones que el prompt lista.
-5. Reporte final obligatorio, con tres listas: lo que se cumplió, lo que no se cumplió y las verificaciones que no se pudieron hacer (con el motivo).
-6. Entorno: no instalar nada en el host sin pedirlo. PHP, Composer y Node se ejecutan solo dentro de contenedores.
-7. CHANGELOG: al final de cada prompt se actualiza `CHANGELOG.md` en un commit propio.
-8. **Memoria:** no guardar información del proyecto en memorias ni en archivos fuera del repositorio. Lo que valga la pena conservar va en `CLAUDE.md` o en `CHANGELOG.md`.
+5. **Verificación final:** la suite completa, `vp check`, `vp lint` y el build se corren una vez, después de la última modificación de código.
+6. Reporte final obligatorio, con tres listas: lo que se cumplió, lo que no se cumplió y las verificaciones que no se pudieron hacer (con el motivo).
+7. Entorno: no instalar nada en el host sin pedirlo. PHP, Composer y Node se ejecutan solo dentro de contenedores.
+8. CHANGELOG: al final de cada prompt se actualiza `CHANGELOG.md` en un commit propio.
+9. **Memoria:** no guardar información del proyecto en memorias ni en archivos fuera del repositorio. Lo que valga la pena conservar va en `CLAUDE.md` o en `CHANGELOG.md`.
 
 ## Idioma
 Código y comentarios en inglés. Mensajes de commit en español (pedido explícito del usuario). Interfaz de usuario, `CLAUDE.md` y `CHANGELOG.md` en español.
