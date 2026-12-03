@@ -11,6 +11,7 @@ use App\Http\Requests\Concerns\SpanishValidationMessages;
 use App\Models\Account;
 use App\Models\Category;
 use App\Rules\MoneyAmount;
+use App\Rules\OwnedRecord;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -57,9 +58,9 @@ abstract class TemplateRequest extends FormRequest
             'account_id' => [
                 $this->kind() === PaymentKind::Contribution->value ? 'required' : 'nullable',
                 'integer',
-                Rule::exists('accounts', 'id'),
+                new OwnedRecord(Account::class),
             ],
-            'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
+            'category_id' => ['nullable', 'integer', new OwnedRecord(Category::class)],
             'nature' => ['nullable', Rule::enum(Nature::class)],
             // Incomes have no advance alert.
             'alert_days_before' => $this->kind() === PaymentKind::Income->value

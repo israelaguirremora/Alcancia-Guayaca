@@ -5,6 +5,7 @@ namespace App\Http\Requests\Finance;
 use App\Finance\CategoryService;
 use App\Http\Requests\Concerns\SpanishValidationMessages;
 use App\Models\Category;
+use App\Rules\OwnedRecord;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -34,7 +35,7 @@ class DeleteCategoryRequest extends FormRequest
                 CategoryService::DELETE_REASSIGN,
                 CategoryService::DELETE_UNCATEGORIZE,
             ])],
-            'target_id' => ['required_if:resolution,'.CategoryService::DELETE_REASSIGN, 'nullable', 'integer', 'exists:categories,id'],
+            'target_id' => ['required_if:resolution,'.CategoryService::DELETE_REASSIGN, 'nullable', 'integer', new OwnedRecord(Category::class)],
         ];
     }
 

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Finance;
 use App\Finance\CategoryKind;
 use App\Http\Requests\Concerns\SpanishValidationMessages;
 use App\Models\Category;
+use App\Rules\OwnedRecord;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -25,7 +26,7 @@ class StoreCategoryRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100'],
             'kind' => ['required', Rule::enum(CategoryKind::class)],
-            'parent_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
+            'parent_id' => ['nullable', 'integer', new OwnedRecord(Category::class)],
         ];
     }
 
