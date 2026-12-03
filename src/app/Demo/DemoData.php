@@ -1,6 +1,6 @@
 <?php
 
-namespace Database\Seeders;
+namespace App\Demo;
 
 use App\Finance\AccountService;
 use App\Finance\AccountType;
@@ -16,23 +16,21 @@ use App\Finance\TransactionService;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\PaymentTemplate;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
  * Invented demo data for local development only ("Demo …" names, no real
- * data). Additive and idempotent, in two independent blocks that never
- * delete anything. Not part of DatabaseSeeder.
+ * data), for the current owner (`demo:sembrar {correo}` runs it with
+ * Owner::actAs). Additive and idempotent per user, in two independent
+ * blocks that never delete anything.
  *
  * - Accounts, categories and movements: skipped when "Demo …" accounts exist.
  * - Scheduled payments: skipped when "Demo …" templates exist; aborts when
  *   the demo accounts are missing. One template is due yesterday so there is
  *   an overdue occurrence (on the 1st of a month it is due today instead).
- *
- * Run with: ./dev artisan db:seed --class=DemoDataSeeder
  */
-class DemoDataSeeder extends Seeder
+class DemoData
 {
     public function __construct(
         private AccountService $accounts,
@@ -41,27 +39,33 @@ class DemoDataSeeder extends Seeder
         private ScheduledPaymentService $scheduled,
     ) {}
 
-    public function run(): void
+    /**
+     * Create the demo data of the current owner. Returns what was done, in
+     * Spanish, for the console.
+     *
+     * @return list<string>
+     */
+    public function seed(): array
     {
-        if (! app()->environment('local')) {
-            throw new RuntimeException('DemoDataSeeder solo se ejecuta en el entorno local (entorno actual: '.app()->environment().').');
-        }
+        $messages = [];
 
         if (Account::query()->where('name', 'like', 'Demo %')->exists()) {
-            $this->command?->info('Ya existen cuentas «Demo …»: no se crean cuentas, categorías ni movimientos.');
+            $messages[] = 'Ya existen cuentas «Demo …»: no se crean cuentas, categorías ni movimientos.';
         } else {
-            DB::transaction(fn () => $this->seed());
-            $this->command?->info('Datos de demostración creados.');
+            DB::transaction(fn () => $this->seedMovements());
+            $messages[] = 'Cuentas, categorías y movimientos de demostración creados.';
         }
 
         if (PaymentTemplate::query()->where('name', 'like', 'Demo %')->exists()) {
-            $this->command?->info('Ya existen plantillas «Demo …»: no se crean pagos programados.');
+            $messages[] = 'Ya existen plantillas «Demo …»: no se crean pagos programados.';
 
-            return;
+            return $messages;
         }
 
         DB::transaction(fn () => $this->seedScheduled());
-        $this->command?->info('Pagos programados de demostración creados.');
+        $messages[] = 'Pagos programados de demostración creados.';
+
+        return $messages;
     }
 
     /**
@@ -74,7 +78,7 @@ class DemoDataSeeder extends Seeder
 
         foreach (['Demo Ahorros', 'Demo Corriente', 'Demo Inversión', 'Demo Tarjeta'] as $name) {
             $accounts[$name] = Account::query()->active()->where('name', $name)->first()
-                ?? throw new RuntimeException("Falta la cuenta de demostración «{$name}»: ejecuta primero el seeder con una base sin cuentas «Demo …» o créala a mano. No se crearon pagos programados.");
+                ?? throw new RuntimeException("Falta la cuenta de demostración «{$name}»: créala a mano o borra las cuentas «Demo …» de este usuario para que se vuelvan a crear. No se crearon pagos programados.");
         }
 
         $today = FinanceClock::today();
@@ -123,7 +127,7 @@ class DemoDataSeeder extends Seeder
         $this->scheduled->skip($contribution, $month, 'Demo aporte omitido este mes');
     }
 
-    private function seed(): void
+    private function seedMovements(): void
     {
         // Accounts opened with enough balance for the rules on negative balances.
         $savings = $this->accounts->create('Demo Ahorros', AccountType::Savings, Money::parse('3000'));

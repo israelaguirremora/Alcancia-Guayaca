@@ -12,22 +12,62 @@ use App\Models\Category;
 use App\Models\PaymentOccurrence;
 use App\Models\PaymentTemplate;
 use App\Models\Transaction;
-use Database\Seeders\DemoDataSeeder;
+use App\Models\User;
+
+/**
+ * Run `demo:sembrar` for $this->user (the authenticated owner of the test).
+ */
+function seedDemo(): void
+{
+    test()->artisan('demo:sembrar', ['correo' => test()->user->email])->assertSuccessful();
+}
+
+beforeEach(function () {
+    $this->user = User::factory()->create();
+    $this->actingAs($this->user);
+});
 
 it('refuses to run outside the local environment', function () {
     expect(app()->environment())->toBe('testing');
 
-    expect(fn () => app(DemoDataSeeder::class)->run())
-        ->toThrow(RuntimeException::class, 'DemoDataSeeder solo se ejecuta en el entorno local (entorno actual: testing).');
+    $this->artisan('demo:sembrar', ['correo' => $this->user->email])
+        ->expectsOutputToContain('demo:sembrar solo se ejecuta en el entorno local (entorno actual: testing).')
+        ->assertFailed();
 
     expect(Account::count())->toBe(0);
+});
+
+it('requires an existing user', function () {
+    $this->app['env'] = 'local';
+
+    $this->artisan('demo:sembrar', ['correo' => 'nadie@example.com'])
+        ->expectsOutputToContain('No existe un usuario con el correo nadie@example.com.')
+        ->assertFailed();
+});
+
+it('gives the demo data only to the given user', function () {
+    freezeGuayaquil('2026-12-02 10:00');
+    $this->app['env'] = 'local';
+    $other = User::factory()->create();
+
+    seedDemo();
+
+    expect(Account::acrossAllUsers()->where('user_id', $other->id)->count())->toBe(0)
+        ->and(PaymentTemplate::acrossAllUsers()->where('user_id', $other->id)->count())->toBe(0)
+        ->and(Account::count())->toBe(5);
+
+    // Idempotent per user: the other user can still get its own copy.
+    $this->artisan('demo:sembrar', ['correo' => $other->email])->assertSuccessful();
+
+    expect(Account::acrossAllUsers()->where('user_id', $other->id)->count())->toBe(5)
+        ->and(Account::count())->toBe(5);
 });
 
 it('creates the demo data once and is idempotent', function (string $today) {
     freezeGuayaquil($today);
     $this->app['env'] = 'local';
 
-    app(DemoDataSeeder::class)->run();
+    seedDemo();
 
     $counts = fn () => [Account::count(), Category::count(), CardBillingRule::count(), Transaction::withTrashed()->count(), PaymentTemplate::count(), PaymentOccurrence::count()];
     expect($counts())->toBe([5, 8, 1, 30, 7, 2])
@@ -57,7 +97,7 @@ it('creates the demo data once and is idempotent', function (string $today) {
         ->and($service->verdict(collect($history)->firstWhere('status', OccurrenceStatus::Paid))->message)
         ->toBe('Pagaste 47.30: dentro del rango (40.00–50.00).');
 
-    app(DemoDataSeeder::class)->run();
+    seedDemo();
 
     expect($counts())->toBe([5, 8, 1, 30, 7, 2]);
 })->with([
@@ -69,7 +109,7 @@ it('has an overdue demo occurrence unless today is the first of the month', func
     freezeGuayaquil($today);
     $this->app['env'] = 'local';
 
-    app(DemoDataSeeder::class)->run();
+    seedDemo();
 
     $internet = PaymentTemplate::where('name', 'Demo Internet')->sole();
 
@@ -82,12 +122,12 @@ it('has an overdue demo occurrence unless today is the first of the month', func
 it('creates the scheduled payments when the demo accounts already exist', function () {
     freezeGuayaquil('2026-12-02 10:00');
     $this->app['env'] = 'local';
-    app(DemoDataSeeder::class)->run();
+    seedDemo();
     PaymentOccurrence::query()->delete();
     PaymentTemplate::query()->delete();
     Transaction::where('note', 'Demo pago del agua')->forceDelete();
 
-    app(DemoDataSeeder::class)->run();
+    seedDemo();
 
     expect(Account::count())->toBe(5)
         ->and(PaymentTemplate::count())->toBe(7)
@@ -101,8 +141,9 @@ it('aborts the scheduled payments block when the demo accounts are missing', fun
     // templates need do not exist.
     app(AccountService::class)->create('Demo Otra', AccountType::Savings, Money::parse('10'));
 
-    expect(fn () => app(DemoDataSeeder::class)->run())
-        ->toThrow(RuntimeException::class, 'Falta la cuenta de demostración «Demo Ahorros»');
+    $this->artisan('demo:sembrar', ['correo' => $this->user->email])
+        ->expectsOutputToContain('Falta la cuenta de demostración «Demo Ahorros»')
+        ->assertFailed();
 
     expect(PaymentTemplate::count())->toBe(0);
 });
