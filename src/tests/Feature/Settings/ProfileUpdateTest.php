@@ -30,7 +30,10 @@ test('profile information can be updated', function () {
 
     expect($user->name)->toBe('Test User');
     expect($user->email)->toBe('test@example.com');
-    expect($user->email_verified_at)->toBeNull();
+    // No email verification: changing the email keeps the user verified and in.
+    expect($user->email_verified_at)->not->toBeNull();
+    $this->assertAuthenticatedAs($user);
+    $this->get(route('dashboard'))->assertOk();
 });
 
 test('email is stored in lowercase so the user can still log in', function () {
@@ -74,21 +77,14 @@ test('email must be unique regardless of case', function () {
         ->assertRedirect(route('profile.edit'));
 });
 
-test('email verification status is unchanged when the email address is unchanged', function () {
-    $user = User::factory()->create();
+test('email verification is disabled', function () {
+    $user = User::factory()->unverified()->create();
 
-    $response = $this
-        ->actingAs($user)
-        ->patch(route('profile.update'), [
-            'name' => 'Test User',
-            'email' => $user->email,
-        ]);
+    expect(\Laravel\Fortify\Features::enabled(\Laravel\Fortify\Features::emailVerification()))->toBeFalse();
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('profile.edit'));
-
-    expect($user->refresh()->email_verified_at)->not->toBeNull();
+    // An unverified user is not kept out of the app.
+    $this->actingAs($user)->get(route('dashboard'))->assertOk();
+    $this->get('/email/verify')->assertNotFound();
 });
 
 test('user can delete their account', function () {

@@ -14,7 +14,7 @@ Route::get('/', function (Request $request) {
         : redirect()->route('login');
 })->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('cuentas', [AccountController::class, 'index'])->name('accounts.index');
