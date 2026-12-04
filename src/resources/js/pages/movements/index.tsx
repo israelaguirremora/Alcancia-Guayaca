@@ -44,7 +44,7 @@ type Props = {
 };
 
 /**
- * Amount color by kind; the sign and the visible kind label ("Reembolso",
+ * Amount color by kind; the sign and the «Tipo» column ("Reembolso",
  * "Transferencia") carry the meaning too.
  */
 const AMOUNT_TONE: Record<MovementKind, string> = {
@@ -173,12 +173,33 @@ function Amount({ movement }: { movement: MovementRow }) {
     );
 }
 
+/**
+ * Line color under the kind label (3:1 against the card). The text is always
+ * there: income and refund share a color and only the text tells them apart.
+ */
+const KIND_LINE: Record<MovementKind, string> = {
+    expense: 'border-danger-fg',
+    income: 'border-success-fg',
+    refund: 'border-success-fg',
+    transfer: 'border-line-emphasis',
+};
+
+function KindLabel({ movement }: { movement: MovementRow }) {
+    return (
+        <span
+            className={cn(
+                'inline-block border-b-2 pb-0.5 whitespace-nowrap text-foreground',
+                KIND_LINE[movement.kind],
+            )}
+        >
+            {movement.kind_label}
+        </span>
+    );
+}
+
 function Description({ movement }: { movement: MovementRow }) {
     return (
         <div className="min-w-0">
-            <span className="mr-2 inline-block rounded-sm border border-border px-1.5 text-xs text-muted-foreground">
-                {movement.kind_label}
-            </span>
             <span className="font-medium">
                 {movement.category_label ??
                     (movement.kind === 'transfer'
@@ -384,6 +405,12 @@ export default function MovementsIndex({
                                             scope="col"
                                             className="px-4 py-3 font-medium"
                                         >
+                                            Tipo
+                                        </th>
+                                        <th
+                                            scope="col"
+                                            className="px-4 py-3 font-medium"
+                                        >
                                             Categoría / nota
                                         </th>
                                         <th
@@ -422,6 +449,11 @@ export default function MovementsIndex({
                                         >
                                             <td className="px-4 py-3 whitespace-nowrap">
                                                 {movement.date_label}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <KindLabel
+                                                    movement={movement}
+                                                />
                                             </td>
                                             <td className="px-4 py-3">
                                                 <Description
@@ -475,6 +507,12 @@ export default function MovementsIndex({
                                         <Amount movement={movement} />
                                     </div>
                                     <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                                        <dt className="text-muted-foreground">
+                                            Tipo
+                                        </dt>
+                                        <dd>
+                                            <KindLabel movement={movement} />
+                                        </dd>
                                         <dt className="text-muted-foreground">
                                             Fecha
                                         </dt>
