@@ -48,6 +48,10 @@ App de control de finanzas personales, multiusuario (cada usuario ve solo sus da
 - Las acciones destructivas (archivar) piden confirmación y explican su efecto.
 - **Migraciones:** toda migración nueva lleva una fecha mayor que la de la última existente. Las migraciones que ya corrieron nunca se renombran.
 - **Pruebas de aislamiento:** antes de comparar a dos usuarios, la prueba comprueba que AMBOS tienen datos del tipo que se evalúa. Una prueba cuyo escenario queda vacío no prueba nada.
+- **Producción:** se despliega con `./prod` y `compose.prod.yaml`; el servidor solo hace `git pull --ff-only`, nunca hace commit ni push, y `./prod deploy` se niega si hay archivos versionados modificados. El único archivo que se edita en el servidor es `.env.prod` (no versionado). Solo `web` publica un puerto, atado a `APP_BIND_ADDR`. La base de datos no publica puertos. Nunca `down -v`. Las migraciones se ejecutan solo desde `deploy`, con respaldo previo, y nunca se revierten automáticamente.
+- **Respaldos:** semanales (timer de systemd), antes de cada despliegue y manuales; se conservan los últimos 8 semanales y 8 previos; los manuales no se borran. Incluyen una copia de `.env.prod`. Sin cifrar y en el mismo servidor (riesgo aceptado por el usuario). Probar la restauración con `./prod verify-backup` antes de cargar datos reales.
+- **HTTP:** el despliegue es HTTP en red local (decisión del usuario). Cookies sin `Secure`, sin HSTS. Para HTTPS hay un bloque deshabilitado en nginx y la guía explica cómo activarlo. No exponer la app a internet sin VPN o túnel y sin reconsiderar el doble factor.
+- **Datos reales:** ningún dato real (IP, claves, nombres) en git; todo en `.env.prod`.
 
 ## Arquitectura del frontend
 - **Navegación:** la única navegación es la barra lateral actual. Los componentes antiguos del kit (`app-shell`, `app-sidebar`, `nav-*`, etc.) se eliminaron en el 2B.2a: no recrearlos ni reutilizar sus nombres. El control de contraer/expandir vive en la cabecera de la barra (a la derecha del logo si está expandida; bajo el icono si está contraída), nunca en el pie.
