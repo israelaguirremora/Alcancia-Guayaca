@@ -21,11 +21,15 @@ use Illuminate\Support\Collection;
  */
 class MovementPresenter
 {
-    public function __construct(private BalanceService $balances) {}
+    public function __construct(
+        private BalanceService $balances,
+        private RefundPresenter $refunds,
+    ) {}
 
     /**
      * Movements of one calendar month, optionally filtered by account. A
-     * transfer is a single row (its transfer_out row stands for both).
+     * transfer is a single row (its transfer_out row stands for both). A
+     * refund is listed in the month it happened, linked to its expense.
      *
      * @return array<string, mixed>
      */
@@ -43,7 +47,7 @@ class MovementPresenter
         $filterAccount = is_numeric($accountId) ? $accountOptions->firstWhere('id', (int) $accountId) : null;
 
         $query = Transaction::query()
-            ->with(['account', 'category.parent'])
+            ->with(['account', 'category.parent', 'refundOf.account', 'refundOf.category.parent'])
             ->where('type', '!=', TransactionType::TransferIn->value)
             ->whereBetween('occurred_on', [$selected->toDateString(), $selected->endOfMonth()->toDateString()])
             ->orderByDesc('occurred_on')
@@ -69,6 +73,12 @@ class MovementPresenter
             ->get()
             ->keyBy('transfer_id');
 
+        // Refunded totals of the listed expenses and of the refunded ones, in one query.
+        $refunded = $this->refunds->refundedByExpense([
+            ...$rows->where('type', TransactionType::Expense)->pluck('id'),
+            ...$rows->where('type', TransactionType::Refund)->pluck('refund_of_id'),
+        ]);
+
         $previous = $selected->subMonthNoOverflow();
         $next = $selected->addMonthNoOverflow();
 
@@ -89,7 +99,7 @@ class MovementPresenter
                 'label' => $account->isArchived() ? "{$account->name} (archivada)" : $account->name,
             ])->values()->all(),
             'movements' => $rows
-                ->map(fn (Transaction $row) => $this->row($row, $row->transfer_id ? $incoming->get($row->transfer_id) : null))
+                ->map(fn (Transaction $row) => $this->row($row, $row->transfer_id ? $incoming->get($row->transfer_id) : null, $refunded))
                 ->values()
                 ->all(),
         ];
@@ -149,18 +159,22 @@ class MovementPresenter
     }
 
     /**
+     * @param  Collection<int, int>  $refunded  active refunded total per expense id
      * @return array<string, mixed>
      */
-    private function row(Transaction $row, ?Transaction $incoming): array
+    private function row(Transaction $row, ?Transaction $incoming, Collection $refunded): array
     {
         $kind = match ($row->type) {
             TransactionType::Expense => 'expense',
             TransactionType::Income => 'income',
-            default => 'transfer',
+            TransactionType::Refund => 'refund',
+            TransactionType::TransferIn, TransactionType::TransferOut => 'transfer',
         };
 
         $amount = Money::fromCents($row->amount_cents)->format();
         $category = $row->category;
+        $expense = $kind === 'refund' ? $row->refundOf : null;
+        $expenseRefunded = $kind === 'expense' ? ($refunded[$row->id] ?? 0) : 0;
 
         return [
             'id' => $row->id,
@@ -168,12 +182,15 @@ class MovementPresenter
             'kind_label' => match ($kind) {
                 'expense' => 'Gasto',
                 'income' => 'Ingreso',
+                'refund' => 'Reembolso',
                 default => 'Transferencia',
             },
             'date_label' => SpanishDate::short($row->occurred_on),
-            'category_label' => $category === null
-                ? null
-                : ($category->parent ? "{$category->parent->name} › {$category->name}" : $category->name),
+            'category_label' => match (true) {
+                $expense !== null => 'Reembolso de: '.($this->refunds->categoryLabel($expense) ?? $expense->note ?? 'Sin categoría').' · '.SpanishDate::short($expense->occurred_on),
+                $category === null => null,
+                default => $category->parent ? "{$category->parent->name} › {$category->name}" : $category->name,
+            },
             'note' => $row->note,
             'account_label' => $kind === 'transfer'
                 ? "{$row->account->name} → ".($incoming?->account->name ?? '—')
@@ -181,8 +198,22 @@ class MovementPresenter
             'nature_label' => $kind === 'expense' ? ($row->nature?->label() ?? 'Sin clasificar') : null,
             'amount_display' => match ($kind) {
                 'expense' => "-{$amount}",
-                'income' => "+{$amount}",
+                'income', 'refund' => "+{$amount}",
                 default => $amount,
+            },
+            // Refund in another month than its expense: the dashboard lowers the expense's month.
+            'refund_hint' => $expense !== null && $expense->occurred_on->format('Y-m') !== $row->occurred_on->format('Y-m')
+                ? 'Reduce el gasto de '.SpanishDate::month($expense->occurred_on).'.'
+                : null,
+            'refunded_label' => $expenseRefunded > 0 ? 'Reembolsado: '.Money::fromCents($expenseRefunded)->format() : null,
+            'has_refunds' => $expenseRefunded > 0,
+            // Expense summary for the "Reembolso" tab: for an expense, while
+            // something is left to refund; for a refund, its expense without
+            // this refund (the most the refund can be edited to).
+            'refund' => match (true) {
+                $kind === 'expense' && $row->amount_cents > $expenseRefunded => $this->refunds->expense($row, $expenseRefunded),
+                $expense !== null => $this->refunds->expense($expense, ($refunded[$expense->id] ?? 0) - $row->amount_cents),
+                default => null,
             },
             'edit' => [
                 'type' => $kind,

@@ -11,6 +11,7 @@ use App\Http\Requests\Finance\UpdateMovementRequest;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     freezeGuayaquil('2026-12-02 10:00');
@@ -213,4 +214,62 @@ it('returns at most 25 candidates with a constant number of queries', function (
 
     expect($this->getJson(route('refunds.candidates'))->json('expenses'))->toHaveCount(25)
         ->and($many)->toBe($few);
+});
+
+// --- Movements listing ---
+
+it('lists a refund in its own month linked to its expense, with a hint when the months differ', function () {
+    $refund = $this->movements->recordRefund($this->expense, $this->bank, money('30'), '2026-12-01', 'Parte');
+
+    $this->get(route('movements.index'))->assertInertia(fn (Assert $page) => $page
+        ->has('movements', 1)
+        ->where('movements.0.id', $refund->id)
+        ->where('movements.0.kind', 'refund')
+        ->where('movements.0.kind_label', 'Reembolso')
+        ->where('movements.0.category_label', 'Reembolso de: Comida · 20 nov 2026')
+        ->where('movements.0.amount_display', '+30.00')
+        ->where('movements.0.refund_hint', 'Reduce el gasto de Noviembre de 2026.')
+        ->where('movements.0.nature_label', null)
+        ->where('movements.0.edit.type', 'refund')
+        ->where('movements.0.edit.account_id', $this->bank->id)
+        ->where('movements.0.edit.amount', '30.00')
+        ->where('movements.0.refund.id', $this->expense->id)
+        // Without this refund, 100.00 is refundable: the most it can be edited to.
+        ->where('movements.0.refund.remaining_formatted', '100.00')
+        ->where('movements.0.refund.nature_label', 'Gusto'));
+
+    $this->get(route('movements.index', ['mes' => '2026-11']))->assertInertia(fn (Assert $page) => $page
+        ->has('movements', 1)
+        ->where('movements.0.id', $this->expense->id)
+        ->where('movements.0.refunded_label', 'Reembolsado: 30.00')
+        ->where('movements.0.has_refunds', true)
+        ->where('movements.0.refund.remaining_formatted', '70.00')
+        ->where('movements.0.refund.remaining', '70.00'));
+});
+
+it('has no hint for a refund in the same month and no refund button data once fully refunded', function () {
+    $this->movements->recordRefund($this->expense, $this->bank, money('100'), '2026-11-25');
+    $fresh = $this->movements->recordExpense($this->bank, null, money('5'), '2026-11-26', Nature::Want, 'Chicles');
+
+    $this->get(route('movements.index', ['mes' => '2026-11']))->assertInertia(fn (Assert $page) => $page
+        ->has('movements', 3)
+        ->where('movements.0.id', $fresh->id)
+        ->where('movements.0.refunded_label', null)
+        ->where('movements.0.has_refunds', false)
+        ->where('movements.0.refund.label', 'Chicles')
+        ->where('movements.1.kind', 'refund')
+        ->where('movements.1.refund_hint', null)
+        ->where('movements.2.id', $this->expense->id)
+        ->where('movements.2.refunded_label', 'Reembolsado: 100.00')
+        ->where('movements.2.refund', null));
+});
+
+it('lists refunds when filtering by their destination account', function () {
+    $cash = makeAccount('Caja', AccountType::Cash);
+    $refund = $this->movements->recordRefund($this->expense, $cash, money('10'), '2026-12-01');
+
+    $this->get(route('movements.index', ['cuenta' => $cash->id]))->assertInertia(fn (Assert $page) => $page
+        ->has('movements', 1)
+        ->where('movements.0.id', $refund->id)
+        ->where('movements.0.account_label', 'Caja'));
 });
