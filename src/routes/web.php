@@ -5,6 +5,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Finance\AccountController;
 use App\Http\Controllers\Finance\CategoryController;
 use App\Http\Controllers\Finance\MovementController;
+use App\Http\Controllers\Finance\RefundController;
 use App\Http\Controllers\Finance\ScheduledPaymentController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -46,6 +47,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('movimientos', [MovementController::class, 'store'])->name('movements.store');
     Route::put('movimientos/{transaction}', [MovementController::class, 'update'])->name('movements.update');
     Route::delete('movimientos/{transaction}', [MovementController::class, 'destroy'])->name('movements.destroy');
+
+    Route::get('reembolsos/gastos', [RefundController::class, 'candidates'])->name('refunds.candidates');
+    Route::post('reembolsos', [RefundController::class, 'store'])->name('refunds.store');
+    Route::put('reembolsos/{transaction}', [RefundController::class, 'update'])->name('refunds.update');
 
     Route::get('pagos-programados', [ScheduledPaymentController::class, 'index'])->name('scheduled.index');
     Route::post('pagos-programados/plantillas', [ScheduledPaymentController::class, 'storeTemplate'])->name('scheduled.templates.store');

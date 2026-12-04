@@ -68,6 +68,7 @@ beforeEach(function () {
     $this->categoryA = makeCategory('Hogar de A', CategoryKind::Expense);
     $this->childA = app(CategoryService::class)->create('Luz de A', CategoryKind::Expense, $this->categoryA);
     $this->movementA = app(TransactionService::class)->recordExpense($this->accountA, $this->categoryA, money('5'), '2026-12-01', Nature::Necessary);
+    $this->refundA = app(TransactionService::class)->recordRefund($this->movementA, $this->accountA, money('1'), '2026-12-01');
     app(TransactionService::class)->recordTransfer($this->accountA, $this->fundA, money('50'), '2026-12-01');
     $this->templateA = templateFor('Agua de A', 'expense', $this->accountA, $this->categoryA);
     app(ScheduledPaymentService::class)->skip($this->templateA, '2027-01-01');
@@ -79,9 +80,10 @@ beforeEach(function () {
     $this->movementB = app(TransactionService::class)->recordExpense($this->accountB, null, money('1'), '2026-12-01', Nature::Want);
     $this->templateB = templateFor('Agua de B', 'expense', $this->accountB);
 
-    // Created on demand by transferOfB() and contributionOfB().
+    // Created on demand by transferOfB(), contributionOfB() and refundOfB().
     $this->transferB = null;
     $this->contributionB = null;
+    $this->refundB = null;
 });
 
 // --- What B sees ---
@@ -149,6 +151,7 @@ function crossRoutes(): array
         'categories.destroy' => ['DELETE', fn () => ['category' => test()->childA], []],
         'movements.update' => ['PUT', fn () => ['transaction' => test()->movementA], ['amount' => '1', 'account_id' => test()->accountB->id, 'nature' => 'want', 'occurred_on' => '2026-12-01']],
         'movements.destroy' => ['DELETE', fn () => ['transaction' => test()->movementA], []],
+        'refunds.update' => ['PUT', fn () => ['transaction' => test()->refundA], ['amount' => '1', 'account_id' => test()->accountB->id, 'occurred_on' => '2026-12-01']],
         'scheduled.templates.update' => ['PUT', fn () => ['template' => test()->templateA], ['name' => 'X']],
         'scheduled.templates.archive' => ['POST', fn () => ['template' => test()->templateA], []],
         'scheduled.templates.destroy' => ['DELETE', fn () => ['template' => test()->templateA], []],
@@ -177,6 +180,7 @@ it('answers 404 to B on a row of A and changes nothing', function (string $route
     'categories.destroy',
     'movements.update',
     'movements.destroy',
+    'refunds.update',
     'scheduled.templates.update',
     'scheduled.templates.archive',
     'scheduled.templates.destroy',
@@ -222,6 +226,9 @@ it('rejects ids of another user in every id field, without effects', function (s
     'transfer edit to' => ['movements.update', fn () => ['PUT', ['transaction' => transferOfB()->out], ['amount' => '1', 'from_account_id' => test()->accountB->id, 'to_account_id' => test()->fundA->id, 'occurred_on' => '2026-12-01']], ['to_account_id' => 'El valor seleccionado en hacia no existe.']],
     'template edit category' => ['scheduled.templates.update', fn () => ['PUT', ['template' => test()->templateB], ['name' => 'Agua', 'duration_mode' => 'permanent', 'amount_mode' => 'fixed', 'amount_min' => '10', 'day_from' => '15', 'day_to' => '15', 'alert_days_before' => '3', 'account_id' => test()->accountB->id, 'category_id' => test()->categoryA->id]], ['category_id' => 'El valor seleccionado en categoría no existe.']],
     'contribution payment from' => ['scheduled.occurrences.pay', fn () => ['POST', ['template' => contributionOfB(), 'period' => '2026-12'], ['amount' => '1', 'from_account_id' => test()->accountA->id, 'to_account_id' => contributionOfB()->account_id, 'occurred_on' => '2026-12-01']], ['from_account_id' => 'El valor seleccionado en desde no existe.']],
+    'refund expense' => ['refunds.store', fn () => ['POST', [], ['refund_of_id' => test()->movementA->id, 'amount' => '1', 'account_id' => test()->accountB->id, 'occurred_on' => '2026-12-01']], ['refund_of_id' => 'El valor seleccionado en gasto que se reembolsa no existe.']],
+    'refund account' => ['refunds.store', fn () => ['POST', [], ['refund_of_id' => test()->movementB->id, 'amount' => '1', 'account_id' => test()->accountA->id, 'occurred_on' => '2026-12-01']], ['account_id' => 'El valor seleccionado en se devuelve a no existe.']],
+    'refund edit account' => ['refunds.update', fn () => ['PUT', ['transaction' => refundOfB()], ['amount' => '1', 'account_id' => test()->cardA->id, 'occurred_on' => '2026-12-01']], ['account_id' => 'El valor seleccionado en se devuelve a no existe.']],
     'contribution payment to' => ['scheduled.occurrences.pay', fn () => ['POST', ['template' => contributionOfB(), 'period' => '2026-12'], ['amount' => '1', 'from_account_id' => test()->accountB->id, 'to_account_id' => test()->fundA->id, 'occurred_on' => '2026-12-01']], ['to_account_id' => 'El valor seleccionado en hacia no existe.']],
 ]);
 
@@ -230,12 +237,40 @@ it('gives an id of another user the same error as a missing id', function () {
 
     $this->post(route('movements.store'), ['type' => 'expense', 'amount' => '1', 'account_id' => $missing, 'nature' => 'want', 'occurred_on' => '2026-12-01'])
         ->assertSessionHasErrors(['account_id' => 'El valor seleccionado en pagado con no existe.']);
+
+    $missingMovement = Transaction::acrossAllUsers()->withTrashed()->max('id') + 100;
+
+    $this->post(route('refunds.store'), ['refund_of_id' => $missingMovement, 'amount' => '1', 'account_id' => $this->accountB->id, 'occurred_on' => '2026-12-01'])
+        ->assertSessionHasErrors(['refund_of_id' => 'El valor seleccionado en gasto que se reembolsa no existe.']);
+    $this->put(route('refunds.update', ['transaction' => $missingMovement]), ['amount' => '1', 'account_id' => $this->accountB->id, 'occurred_on' => '2026-12-01'])
+        ->assertNotFound();
+});
+
+it('offers only the user own expenses as refund candidates', function () {
+    $this->getJson(route('refunds.candidates'))
+        ->assertOk()
+        ->assertJsonCount(1, 'expenses')
+        ->assertJsonPath('expenses.0.id', $this->movementB->id);
+
+    $this->getJson(route('refunds.candidates', ['q' => 'de A']))->assertOk()->assertJsonCount(0, 'expenses');
+
+    $this->actingAs($this->a);
+    $this->getJson(route('refunds.candidates'))
+        ->assertJsonCount(1, 'expenses')
+        ->assertJsonPath('expenses.0.id', $this->movementA->id)
+        ->assertJsonPath('expenses.0.remaining_formatted', '4.00');
 });
 
 /** A transfer of B (created once per test), for the transfer edit id fields. */
 function transferOfB(): \App\Finance\Transfer
 {
     return test()->transferB ??= app(TransactionService::class)->recordTransfer(test()->accountB, makeAccount('Caja de B', AccountType::Cash), money('1'), '2026-12-01');
+}
+
+/** A refund of B (created once per test), for the refund edit id field. */
+function refundOfB(): Transaction
+{
+    return test()->refundB ??= app(TransactionService::class)->recordRefund(test()->movementB, test()->accountB, money('1'), '2026-12-01');
 }
 
 /** A contribution template of B (created once per test). */
