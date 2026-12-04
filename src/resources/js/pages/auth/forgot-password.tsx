@@ -7,7 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { login } from '@/routes';
-import { email } from '@/routes/password';
+
+// Literal route: Wayfinder only generates it while PASSWORD_RESET_ENABLED is true.
+const email = {
+    form: () => ({ action: '/forgot-password', method: 'post' as const }),
+};
 
 export default function ForgotPassword({ status }: { status?: string }) {
     return (

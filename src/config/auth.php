@@ -114,4 +114,18 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Password Reset By Email
+    |--------------------------------------------------------------------------
+    |
+    | Disabled by default: Fortify's reset-password feature is not registered,
+    | so /forgot-password and /reset-password/{token} answer 404. Passwords are
+    | reset with the `usuario:restablecer-clave` command. The pages, actions
+    | and translations are kept; true restores the previous behavior.
+    |
+    */
+
+    'password_reset_enabled' => (bool) env('PASSWORD_RESET_ENABLED', false),
+
 ];

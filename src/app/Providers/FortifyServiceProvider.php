@@ -15,6 +15,7 @@ use Inertia\Inertia;
 use Laravel\Fortify\Actions\AttemptToAuthenticate;
 use Laravel\Fortify\Actions\CanonicalizeUsername;
 use Laravel\Fortify\Actions\PrepareAuthenticatedSession;
+use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -24,7 +25,25 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->configureFeatures();
+    }
+
+    /**
+     * Password reset by email only when auth.password_reset_enabled is true.
+     * Runs before Fortify boots and registers its routes.
+     */
+    private function configureFeatures(): void
+    {
+        $features = array_values(array_filter(
+            config('fortify.features', []),
+            fn ($feature) => $feature !== Features::resetPasswords(),
+        ));
+
+        if (config('auth.password_reset_enabled')) {
+            $features[] = Features::resetPasswords();
+        }
+
+        config(['fortify.features' => $features]);
     }
 
     /**

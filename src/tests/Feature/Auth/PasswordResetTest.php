@@ -5,7 +5,10 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Fortify\Features;
 
+// The feature is off by default (PASSWORD_RESET_ENABLED): these tests turn
+// the flag on for their own run, which registers Fortify's reset routes.
 beforeEach(function () {
+    enablePasswordReset();
     $this->skipUnlessFortifyHas(Features::resetPasswords());
 });
 

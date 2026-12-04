@@ -11,6 +11,8 @@ use App\Models\Category;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Fortify\Features;
+use Laravel\Fortify\FortifyServiceProvider;
 use Tests\TestCase;
 
 /*
@@ -116,4 +118,21 @@ function balanceOf(Account $account): int
 function money(string $amount): Money
 {
     return Money::parse($amount);
+}
+
+/**
+ * Turn on password reset by email for the current test: set the flag, add
+ * the Fortify feature and register Fortify's routes again (they are
+ * registered at boot, when the flag was still off).
+ */
+function enablePasswordReset(): void
+{
+    config(['auth.password_reset_enabled' => true]);
+    config(['fortify.features' => [...config('fortify.features', []), Features::resetPasswords()]]);
+
+    $provider = app()->getProvider(FortifyServiceProvider::class);
+    (fn () => $this->configureRoutes())->call($provider);
+
+    app('router')->getRoutes()->refreshNameLookups();
+    app('router')->getRoutes()->refreshActionLookups();
 }
