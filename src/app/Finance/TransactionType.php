@@ -8,6 +8,8 @@ enum TransactionType: string
     case Expense = 'expense';
     case TransferIn = 'transfer_in';
     case TransferOut = 'transfer_out';
+    /** Money back for an expense (refund_of_id); adds to its destination account. */
+    case Refund = 'refund';
 
     public function label(): string
     {
@@ -16,6 +18,7 @@ enum TransactionType: string
             self::Expense => 'Gasto',
             self::TransferIn => 'Transferencia entrante',
             self::TransferOut => 'Transferencia saliente',
+            self::Refund => 'Reembolso',
         };
     }
 
@@ -25,7 +28,7 @@ enum TransactionType: string
     public function sign(): int
     {
         return match ($this) {
-            self::Income, self::TransferIn => 1,
+            self::Income, self::TransferIn, self::Refund => 1,
             self::Expense, self::TransferOut => -1,
         };
     }
@@ -37,14 +40,15 @@ enum TransactionType: string
 
     /**
      * Category kind a movement of this type must use, or null for transfers
-     * (which never have a category).
+     * and refunds (which never have a category: a refund derives it from
+     * its expense).
      */
     public function categoryKind(): ?CategoryKind
     {
         return match ($this) {
             self::Income => CategoryKind::Income,
             self::Expense => CategoryKind::Expense,
-            self::TransferIn, self::TransferOut => null,
+            self::TransferIn, self::TransferOut, self::Refund => null,
         };
     }
 }
