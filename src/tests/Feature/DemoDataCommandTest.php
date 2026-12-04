@@ -149,6 +149,24 @@ it('aborts the scheduled payments block when the demo accounts are missing', fun
     expect(PaymentTemplate::count())->toBe(0);
 });
 
+it('says the demo accounts are archived instead of missing, and unarchives nothing', function () {
+    freezeGuayaquil('2026-12-02 10:00');
+    $this->app['env'] = 'local';
+    seedDemo();
+    PaymentOccurrence::query()->delete();
+    PaymentTemplate::query()->delete();
+    Transaction::ofType(TransactionType::Refund)->forceDelete();
+    Account::where('name', 'like', 'Demo %')->get()->each(fn (Account $account) => app(AccountService::class)->archive($account));
+
+    $this->artisan('demo:sembrar', ['correo' => $this->user->email])
+        ->expectsOutputToContain('La cuenta de demostración «Demo Ahorros» está archivada')
+        ->doesntExpectOutputToContain('Falta la cuenta')
+        ->assertFailed();
+
+    expect(PaymentTemplate::count())->toBe(0)
+        ->and(Account::active()->where('name', 'like', 'Demo %')->count())->toBe(0);
+});
+
 it('creates a partial refund and a refund that spans months, once', function (string $today, string $marketMonth, string $cinemaRefundOn) {
     freezeGuayaquil($today);
     $this->app['env'] = 'local';

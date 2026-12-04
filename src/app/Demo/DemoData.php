@@ -87,10 +87,8 @@ class DemoData
     private function seedRefunds(): void
     {
         $missing = 'No se crearon reembolsos.';
-        $cash = Account::query()->active()->where('name', 'Demo Efectivo')->first()
-            ?? throw new RuntimeException("Falta la cuenta de demostración «Demo Efectivo»: créala a mano o borra las cuentas «Demo …» de este usuario para que se vuelvan a crear. {$missing}");
-        $card = Account::query()->active()->where('name', 'Demo Tarjeta')->first()
-            ?? throw new RuntimeException("Falta la cuenta de demostración «Demo Tarjeta»: créala a mano o borra las cuentas «Demo …» de este usuario para que se vuelvan a crear. {$missing}");
+        $cash = $this->demoAccount('Demo Efectivo', $missing);
+        $card = $this->demoAccount('Demo Tarjeta', $missing);
 
         $expense = fn (string $note, string $direction) => Transaction::query()
             ->ofType(TransactionType::Expense)
@@ -112,6 +110,25 @@ class DemoData
     }
 
     /**
+     * The active demo account with this name. Aborts saying whether it is
+     * archived or missing; never unarchives anything.
+     */
+    private function demoAccount(string $name, string $notCreated): Account
+    {
+        $account = Account::query()->active()->where('name', $name)->first();
+
+        if ($account !== null) {
+            return $account;
+        }
+
+        if (Account::query()->archived()->where('name', $name)->exists()) {
+            throw new RuntimeException("La cuenta de demostración «{$name}» está archivada: desarchívala o borra las cuentas «Demo …» de este usuario para que se vuelvan a crear. {$notCreated}");
+        }
+
+        throw new RuntimeException("Falta la cuenta de demostración «{$name}»: créala a mano o borra las cuentas «Demo …» de este usuario para que se vuelvan a crear. {$notCreated}");
+    }
+
+    /**
      * Templates of every kind, a payment (history with verdict), a skipped
      * occurrence and an overdue one. Everything goes through the services.
      */
@@ -120,8 +137,7 @@ class DemoData
         $accounts = [];
 
         foreach (['Demo Ahorros', 'Demo Corriente', 'Demo Inversión', 'Demo Tarjeta'] as $name) {
-            $accounts[$name] = Account::query()->active()->where('name', $name)->first()
-                ?? throw new RuntimeException("Falta la cuenta de demostración «{$name}»: créala a mano o borra las cuentas «Demo …» de este usuario para que se vuelvan a crear. No se crearon pagos programados.");
+            $accounts[$name] = $this->demoAccount($name, 'No se crearon pagos programados.');
         }
 
         $today = FinanceClock::today();
