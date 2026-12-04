@@ -6,6 +6,7 @@ use App\Finance\BalanceService;
 use App\Finance\Money;
 use App\Finance\OccurrenceStatus;
 use App\Finance\ScheduledPaymentService;
+use App\Finance\TransactionType;
 use App\Models\Account;
 use App\Models\CardBillingRule;
 use App\Models\Category;
@@ -70,7 +71,7 @@ it('creates the demo data once and is idempotent', function (string $today) {
     seedDemo();
 
     $counts = fn () => [Account::count(), Category::count(), CardBillingRule::count(), Transaction::withTrashed()->count(), PaymentTemplate::count(), PaymentOccurrence::count()];
-    expect($counts())->toBe([5, 8, 1, 30, 7, 2])
+    expect($counts())->toBe([5, 8, 1, 32, 7, 2])
         ->and(Account::where('name', 'not like', 'Demo %')->count())->toBe(0);
 
     $card = Account::where('name', 'Demo Tarjeta')->sole();
@@ -99,7 +100,7 @@ it('creates the demo data once and is idempotent', function (string $today) {
 
     seedDemo();
 
-    expect($counts())->toBe([5, 8, 1, 30, 7, 2]);
+    expect($counts())->toBe([5, 8, 1, 32, 7, 2]);
 })->with([
     'end of month' => ['2026-11-29 10:00'],
     'first day after a short month' => ['2027-03-01 08:00'],
@@ -146,4 +147,50 @@ it('aborts the scheduled payments block when the demo accounts are missing', fun
         ->assertFailed();
 
     expect(PaymentTemplate::count())->toBe(0);
+});
+
+it('creates a partial refund and a refund that spans months, once', function (string $today, string $marketMonth, string $cinemaRefundOn) {
+    freezeGuayaquil($today);
+    $this->app['env'] = 'local';
+
+    seedDemo();
+
+    $refunds = Transaction::ofType(TransactionType::Refund)->with('refundOf', 'account')->orderBy('id')->get();
+    [$partial, $spanning] = $refunds->all();
+
+    expect($refunds)->toHaveCount(2)
+        ->and($partial->note)->toBe('Demo reembolso parcial del mercado')
+        ->and($partial->amount_cents)->toBe(2000)
+        ->and($partial->account->name)->toBe('Demo Efectivo')
+        ->and($partial->refundOf->note)->toBe('Demo mercado')
+        ->and($partial->refundOf->occurred_on->format('Y-m'))->toBe($marketMonth)
+        ->and($partial->refundOf->amount_cents - $partial->amount_cents)->toBeGreaterThan(0)
+        ->and($spanning->note)->toBe('Demo reembolso del cine')
+        ->and($spanning->account->name)->toBe('Demo Tarjeta')
+        ->and($spanning->amount_cents)->toBe($spanning->refundOf->amount_cents)
+        ->and($spanning->occurred_on->toDateString())->toBe($cinemaRefundOn)
+        ->and($spanning->refundOf->occurred_on->format('Y-m'))->not->toBe($spanning->occurred_on->format('Y-m'));
+
+    $this->artisan('demo:sembrar', ['correo' => $this->user->email])
+        ->expectsOutputToContain('Ya existen reembolsos «Demo …»: no se crean reembolsos.')
+        ->assertSuccessful();
+
+    expect(Transaction::ofType(TransactionType::Refund)->count())->toBe(2);
+})->with([
+    'mid month' => ['2026-12-02 10:00', '2026-12', '2026-11-02'],
+    'first day after a short month' => ['2027-03-01 08:00', '2027-03', '2027-02-02'],
+]);
+
+it('aborts the refunds block when the demo expenses are missing', function () {
+    freezeGuayaquil('2026-12-02 10:00');
+    $this->app['env'] = 'local';
+    seedDemo();
+    Transaction::ofType(TransactionType::Refund)->forceDelete();
+    Transaction::where('note', 'Demo cine')->forceDelete();
+
+    $this->artisan('demo:sembrar', ['correo' => $this->user->email])
+        ->expectsOutputToContain('Falta el gasto de demostración «Demo cine». No se crearon reembolsos.')
+        ->assertFailed();
+
+    expect(Transaction::ofType(TransactionType::Refund)->count())->toBe(0);
 });

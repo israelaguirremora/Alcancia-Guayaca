@@ -7,15 +7,18 @@ use App\Finance\AccountType;
 use App\Finance\CategoryKind;
 use App\Finance\CategoryService;
 use App\Finance\FinanceClock;
+use App\Finance\FinanceException;
 use App\Finance\Money;
 use App\Finance\Nature;
 use App\Finance\PaymentInput;
 use App\Finance\ScheduledPaymentService;
 use App\Finance\TemplateData;
 use App\Finance\TransactionService;
+use App\Finance\TransactionType;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\PaymentTemplate;
+use App\Models\Transaction;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -29,6 +32,10 @@ use RuntimeException;
  * - Scheduled payments: skipped when "Demo …" templates exist; aborts when
  *   the demo accounts are missing. One template is due yesterday so there is
  *   an overdue occurrence (on the 1st of a month it is due today instead).
+ * - Refunds: skipped when "Demo …" refunds exist; aborts when the demo
+ *   accounts or expenses are missing. A partial refund of this month's
+ *   market expense and a full refund, last month, of the cinema expense of
+ *   two months ago (a refund that spans months).
  */
 class DemoData
 {
@@ -58,14 +65,50 @@ class DemoData
 
         if (PaymentTemplate::query()->where('name', 'like', 'Demo %')->exists()) {
             $messages[] = 'Ya existen plantillas «Demo …»: no se crean pagos programados.';
-
-            return $messages;
+        } else {
+            DB::transaction(fn () => $this->seedScheduled());
+            $messages[] = 'Pagos programados de demostración creados.';
         }
 
-        DB::transaction(fn () => $this->seedScheduled());
-        $messages[] = 'Pagos programados de demostración creados.';
+        if (Transaction::query()->ofType(TransactionType::Refund)->where('note', 'like', 'Demo %')->exists()) {
+            $messages[] = 'Ya existen reembolsos «Demo …»: no se crean reembolsos.';
+        } else {
+            DB::transaction(fn () => $this->seedRefunds());
+            $messages[] = 'Reembolsos de demostración creados.';
+        }
 
         return $messages;
+    }
+
+    /**
+     * A partial refund (this month) and a refund that spans months (last
+     * month, of an expense of two months ago), through TransactionService.
+     */
+    private function seedRefunds(): void
+    {
+        $missing = 'No se crearon reembolsos.';
+        $cash = Account::query()->active()->where('name', 'Demo Efectivo')->first()
+            ?? throw new RuntimeException("Falta la cuenta de demostración «Demo Efectivo»: créala a mano o borra las cuentas «Demo …» de este usuario para que se vuelvan a crear. {$missing}");
+        $card = Account::query()->active()->where('name', 'Demo Tarjeta')->first()
+            ?? throw new RuntimeException("Falta la cuenta de demostración «Demo Tarjeta»: créala a mano o borra las cuentas «Demo …» de este usuario para que se vuelvan a crear. {$missing}");
+
+        $expense = fn (string $note, string $direction) => Transaction::query()
+            ->ofType(TransactionType::Expense)
+            ->where('note', $note)
+            ->orderBy('occurred_on', $direction)
+            ->orderBy('id', $direction)
+            ->first()
+            ?? throw new RuntimeException("Falta el gasto de demostración «{$note}». {$missing}");
+
+        $market = $expense('Demo mercado', 'desc');
+        $cinema = $expense('Demo cine', 'asc');
+
+        try {
+            $this->movements->recordRefund($market, $cash, Money::parse('20'), FinanceClock::today(), 'Demo reembolso parcial del mercado');
+            $this->movements->recordRefund($cinema, $card, Money::parse('18.50'), $this->day(1, 2), 'Demo reembolso del cine');
+        } catch (FinanceException $exception) {
+            throw new RuntimeException("No se pudieron crear los reembolsos de demostración: {$exception->getMessage()}");
+        }
     }
 
     /**
