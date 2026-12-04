@@ -1,0 +1,95 @@
+# Production stack of Alcancía Guayaca (Docker Engine + compose plugin).
+# Always use it through ./prod, which passes the project name, the env file
+# (.env.prod) and the image names. Only "web" publishes a port, bound to
+# APP_BIND_ADDR (the server's LAN IP; never 0.0.0.0 by default).
+# Named volumes hold the data: no script removes them, never `down -v`.
+name: alcancia-guayaca-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  db:
+    image: docker.io/library/postgres:18.7-trixie
+    restart: unless-stopped
+    <<: *hardening
+    # The entrypoint starts as root, fixes the data directory ownership and
+    # drops to the "postgres" user: it needs these capabilities only.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?falta DB_DATABASE en .env.prod}
+      POSTGRES_USER: ${DB_USERNAME:?falta DB_USERNAME en .env.prod}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?falta DB_PASSWORD en .env.prod}
+    volumes:
+      # PostgreSQL 18 images keep PGDATA in a versioned subdirectory here.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 1536m
+    logging: *logging
+
+  app:
+    image: ${APP_IMAGE:-alcancia-guayaca-app}:current
+    pull_policy: never
+    restart: unless-stopped
+    <<: *hardening
+    env_file:
+      - path: ${PROD_ENV_FILE:-.env.prod}
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: "5432"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - storage:/var/www/html/storage
+    mem_limit: 768m
+    logging: *logging
+
+  web:
+    image: ${WEB_IMAGE:-alcancia-guayaca-web}:current
+    pull_policy: never
+    restart: unless-stopped
+    <<: *hardening
+    depends_on:
+      app:
+        condition: service_started
+        # nginx resolves "app" once at start: restart it when app is recreated.
+        restart: true
+    ports:
+      - "${APP_BIND_ADDR:?set APP_BIND_ADDR}:${APP_PORT:-8080}:8080"
+    volumes:
+      # Empty until HTTPS is enabled (see DESPLIEGUE.md).
+      - web-certs:/etc/nginx/certs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  db-data:
+  storage:
+  web-certs:
