@@ -78,6 +78,10 @@ beforeEach(function () {
     $this->categoryB = makeCategory('Hogar de B', CategoryKind::Expense);
     $this->movementB = app(TransactionService::class)->recordExpense($this->accountB, null, money('1'), '2026-12-01', Nature::Want);
     $this->templateB = templateFor('Agua de B', 'expense', $this->accountB);
+
+    // Created on demand by transferOfB() and contributionOfB().
+    $this->transferB = null;
+    $this->contributionB = null;
 });
 
 // --- What B sees ---
@@ -213,6 +217,12 @@ it('rejects ids of another user in every id field, without effects', function (s
     'template edit account' => ['scheduled.templates.update', fn () => ['PUT', ['template' => test()->templateB], ['name' => 'Agua', 'duration_mode' => 'permanent', 'amount_mode' => 'fixed', 'amount_min' => '10', 'day_from' => '15', 'day_to' => '15', 'alert_days_before' => '3', 'account_id' => test()->accountA->id]], ['account_id' => 'El valor seleccionado en cuenta no existe.']],
     'payment account' => ['scheduled.occurrences.pay', fn () => ['POST', ['template' => test()->templateB, 'period' => '2026-12'], ['amount' => '1', 'account_id' => test()->accountA->id, 'nature' => 'want', 'occurred_on' => '2026-12-01']], ['account_id' => 'El valor seleccionado en pagado con no existe.']],
     'payment category' => ['scheduled.occurrences.pay', fn () => ['POST', ['template' => test()->templateB, 'period' => '2026-12'], ['amount' => '1', 'account_id' => test()->accountB->id, 'category_id' => test()->categoryA->id, 'nature' => 'want', 'occurred_on' => '2026-12-01']], ['category_id' => 'El valor seleccionado en categoría no existe.']],
+    'movement edit category' => ['movements.update', fn () => ['PUT', ['transaction' => test()->movementB], ['amount' => '1', 'account_id' => test()->accountB->id, 'category_id' => test()->categoryA->id, 'nature' => 'want', 'occurred_on' => '2026-12-01']], ['category_id' => 'El valor seleccionado en categoría no existe.']],
+    'transfer edit from' => ['movements.update', fn () => ['PUT', ['transaction' => transferOfB()->out], ['amount' => '1', 'from_account_id' => test()->accountA->id, 'to_account_id' => test()->accountB->id, 'occurred_on' => '2026-12-01']], ['from_account_id' => 'El valor seleccionado en desde no existe.']],
+    'transfer edit to' => ['movements.update', fn () => ['PUT', ['transaction' => transferOfB()->out], ['amount' => '1', 'from_account_id' => test()->accountB->id, 'to_account_id' => test()->fundA->id, 'occurred_on' => '2026-12-01']], ['to_account_id' => 'El valor seleccionado en hacia no existe.']],
+    'template edit category' => ['scheduled.templates.update', fn () => ['PUT', ['template' => test()->templateB], ['name' => 'Agua', 'duration_mode' => 'permanent', 'amount_mode' => 'fixed', 'amount_min' => '10', 'day_from' => '15', 'day_to' => '15', 'alert_days_before' => '3', 'account_id' => test()->accountB->id, 'category_id' => test()->categoryA->id]], ['category_id' => 'El valor seleccionado en categoría no existe.']],
+    'contribution payment from' => ['scheduled.occurrences.pay', fn () => ['POST', ['template' => contributionOfB(), 'period' => '2026-12'], ['amount' => '1', 'from_account_id' => test()->accountA->id, 'to_account_id' => contributionOfB()->account_id, 'occurred_on' => '2026-12-01']], ['from_account_id' => 'El valor seleccionado en desde no existe.']],
+    'contribution payment to' => ['scheduled.occurrences.pay', fn () => ['POST', ['template' => contributionOfB(), 'period' => '2026-12'], ['amount' => '1', 'from_account_id' => test()->accountB->id, 'to_account_id' => test()->fundA->id, 'occurred_on' => '2026-12-01']], ['to_account_id' => 'El valor seleccionado en hacia no existe.']],
 ]);
 
 it('gives an id of another user the same error as a missing id', function () {
@@ -220,6 +230,60 @@ it('gives an id of another user the same error as a missing id', function () {
 
     $this->post(route('movements.store'), ['type' => 'expense', 'amount' => '1', 'account_id' => $missing, 'nature' => 'want', 'occurred_on' => '2026-12-01'])
         ->assertSessionHasErrors(['account_id' => 'El valor seleccionado en pagado con no existe.']);
+});
+
+/** A transfer of B (created once per test), for the transfer edit id fields. */
+function transferOfB(): \App\Finance\Transfer
+{
+    return test()->transferB ??= app(TransactionService::class)->recordTransfer(test()->accountB, makeAccount('Caja de B', AccountType::Cash), money('1'), '2026-12-01');
+}
+
+/** A contribution template of B (created once per test). */
+function contributionOfB(): PaymentTemplate
+{
+    return test()->contributionB ??= templateFor('Aporte de B', 'contribution', makeAccount('Fondo de B', AccountType::Investment));
+}
+
+// --- Dashboard series and alerts ---
+
+it('alerts each user only on its own accounts and occurrences', function () {
+    $this->actingAs($this->a);
+    makeAccount('Sobregiro de A', AccountType::Checking, '-10');
+    app(ScheduledPaymentService::class)->create(new TemplateData(
+        name: 'Gas de A', kind: 'expense', recurrence: 'monthly', startsOn: '2026-12-01', dayFrom: 3, dayTo: 3,
+        durationValue: null, durationUnit: null, amountMode: 'fixed', amountMin: Money::parse('10'), amountMax: null,
+        account: $this->accountA,
+    ));
+
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('alerts', fn ($alerts) => collect($alerts)->pluck('title')->sort()->values()->all() === ['Gas de A vence mañana', 'Saldo negativo en Sobregiro de A']));
+
+    $this->actingAs($this->b);
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->has('alerts', 0));
+});
+
+it('builds the income series and the investment history from the user own rows', function () {
+    $this->actingAs($this->a);
+    app(TransactionService::class)->recordIncome($this->accountA, null, money('300'), '2026-12-01');
+
+    $this->actingAs($this->b);
+    $fundB = makeAccount('Fondo de B', AccountType::Investment);
+    app(TransactionService::class)->recordIncome($this->accountB, null, money('10'), '2026-12-01');
+    app(TransactionService::class)->recordTransfer($this->accountB, $fundB, money('20'), '2026-12-01');
+
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('income.totals.2.formatted', '10.00')
+        ->where('expenses.totals.2.formatted', '1.00')
+        ->has('savings.history', 1)
+        ->where('savings.history.0.formatted', '20.00')
+        ->where('savings.total_formatted', '20.00'));
+
+    $this->actingAs($this->a);
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('income.totals.2.formatted', '300.00')
+        ->where('expenses.totals.2.formatted', '5.00')
+        ->has('savings.history', 1)
+        ->where('savings.history.0.formatted', '50.00'));
 });
 
 // --- Names, fail closed, transfers, guests ---
