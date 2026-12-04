@@ -57,9 +57,9 @@ const RECURRENCES: {
 ];
 
 const UNITS: { value: TemplateFormValues['duration_unit']; label: string }[] = [
-    { value: 'days', label: 'Días' },
-    { value: 'months', label: 'Meses' },
-    { value: 'years', label: 'Años' },
+    { value: 'days', label: 'Día(s)' },
+    { value: 'months', label: 'Mes(es)' },
+    { value: 'years', label: 'Año(s)' },
 ];
 
 const LOCKED_HINT_ID = 'template-locked-hint';
