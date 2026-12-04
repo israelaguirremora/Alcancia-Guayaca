@@ -593,7 +593,9 @@ function AdjustDialog({
                         <Field
                             id="adjust-min"
                             label={
-                                values.is_range ? 'Desde (USD)' : 'Monto (USD)'
+                                values.is_range
+                                    ? 'Monto mínimo (USD)'
+                                    : 'Monto (USD)'
                             }
                             error={errors.amount_min}
                         >
@@ -619,7 +621,7 @@ function AdjustDialog({
                         {values.is_range && (
                             <Field
                                 id="adjust-max"
-                                label="Hasta (USD)"
+                                label="Monto máximo (USD)"
                                 error={errors.amount_max}
                             >
                                 <NumericInput

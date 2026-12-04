@@ -251,7 +251,7 @@ it('rejects adjusting with a maximum on a fixed template and a bad period', func
     $template = httpTemplate(['amountMode' => 'fixed', 'amountMax' => null]);
 
     $this->put(route('scheduled.occurrences.adjust', ['template' => $template, 'period' => '2026-12']), ['due_on' => '2026-12-20', 'amount_min' => '45', 'amount_max' => '55'])
-        ->assertSessionHasErrors(['amount_max' => 'El campo hasta no aplica en este caso.']);
+        ->assertSessionHasErrors(['amount_max' => 'El campo monto máximo no aplica en este caso.']);
 
     $this->post(route('scheduled.occurrences.skip', ['template' => $template, 'period' => '2026-11']))
         ->assertSessionHasErrors(['form' => 'La plantilla «Agua» no tiene una ocurrencia en ese mes.']);

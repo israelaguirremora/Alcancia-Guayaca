@@ -57,8 +57,8 @@ class AdjustOccurrenceRequest extends FormRequest
 
         return [
             'due_on' => 'fecha límite',
-            'amount_min' => $template->isRange() ? 'desde' : 'monto',
-            'amount_max' => 'hasta',
+            'amount_min' => $template->isRange() ? 'monto mínimo' : 'monto',
+            'amount_max' => 'monto máximo',
             'note' => 'nota',
         ];
     }
