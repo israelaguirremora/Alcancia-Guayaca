@@ -5,6 +5,7 @@ namespace App\Finance;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Support\SpanishDate;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
@@ -21,10 +22,25 @@ use Illuminate\Support\Str;
  * negative balance (see AccountType::allowsNegativeBalance; credit cards do
  * not apply) below zero, compared against today's balance (all movements).
  * An operation that does not worsen an already negative account is allowed.
+ *
+ * Refunds: a refund belongs to one active expense of the same user
+ * (refund_of_id) and adds to its destination account (any active account,
+ * cards included). The active refunds of an expense never exceed its amount
+ * and are never dated before it. The expense row is locked (FOR UPDATE)
+ * while its refunds are checked and written, so concurrent refunds cannot
+ * go over the remaining amount.
  */
 class TransactionService
 {
     public const NOTE_MAX_LENGTH = 500;
+
+    public const REFUND_ONLY_EXPENSES = 'Solo se pueden reembolsar gastos.';
+
+    public const REFUND_FULLY_REFUNDED = 'El gasto ya fue reembolsado por completo.';
+
+    public const REFUND_MISSING_EXPENSE = 'El gasto seleccionado no existe.';
+
+    public const EXPENSE_HAS_REFUNDS = 'Este gasto tiene reembolsos activos. Da de baja primero los reembolsos.';
 
     public function __construct(private BalanceService $balances) {}
 
@@ -109,10 +125,18 @@ class TransactionService
             throw new FinanceException('Una transferencia se edita con la operación de transferencias.');
         }
 
+        if ($transaction->isRefund()) {
+            throw new FinanceException('Un reembolso se edita con la operación de reembolsos.');
+        }
+
         $this->ensureSameOwner($transaction, $account);
         [$date, $note] = $this->validateSingle($transaction->type, $account, $category, $amount, $occurredOn, $nature, $note);
 
         return $this->guardBalances([$transaction->account, $account], function () use ($transaction, $account, $category, $amount, $date, $nature, $note) {
+            if ($transaction->type === TransactionType::Expense) {
+                $this->ensureExpenseCoversRefunds($transaction, $amount, $date);
+            }
+
             $transaction->update([
                 'account_id' => $account->id,
                 'category_id' => $category?->id,
@@ -182,7 +206,17 @@ class TransactionService
         $this->ensureNotDeleted($transaction);
 
         if (! $transaction->isTransfer()) {
-            $this->guardBalances([$transaction->account], fn () => $transaction->delete(), deleting: true);
+            $this->guardBalances([$transaction->account], function () use ($transaction) {
+                if ($transaction->type === TransactionType::Expense) {
+                    $this->lockExpense($transaction->id);
+
+                    if ($transaction->refunds()->exists()) {
+                        throw new FinanceException(self::EXPENSE_HAS_REFUNDS);
+                    }
+                }
+
+                $transaction->delete();
+            }, deleting: true);
 
             return;
         }
@@ -196,6 +230,166 @@ class TransactionService
 
             $transaction->refresh();
         }, deleting: true);
+    }
+
+    /**
+     * Refund (part of) an expense into an active account of the same user
+     * (cards included: the debt drops). Category and nature are not copied:
+     * they are derived from the expense through refund_of_id.
+     */
+    public function recordRefund(
+        Transaction $expense,
+        Account $destination,
+        Money $amount,
+        DateTimeInterface|string $occurredOn,
+        ?string $note = null,
+    ): Transaction {
+        [$date, $note] = $this->validateRefundInput($destination, $amount, $occurredOn, $note);
+
+        return DB::transaction(function () use ($expense, $destination, $amount, $date, $note) {
+            // An expense of another user is not found, like a missing one.
+            $locked = $this->validateRefundOf($expense->id, $amount, $date);
+            $this->ensureSameOwner($locked, $destination);
+
+            return $this->guardBalances([$destination], fn () => Transaction::create([
+                'user_id' => $locked->user_id,
+                'account_id' => $destination->id,
+                'type' => TransactionType::Refund,
+                'amount_cents' => $amount->cents,
+                'occurred_on' => $date,
+                'note' => $note,
+                'refund_of_id' => $locked->id,
+            ]));
+        });
+    }
+
+    /**
+     * Change the amount, date, destination account or note of a refund. Its
+     * expense and its type never change. Lowering it or moving it to another
+     * account is subject to the negative balance guard.
+     */
+    public function updateRefund(
+        Transaction $refund,
+        Account $destination,
+        Money $amount,
+        DateTimeInterface|string $occurredOn,
+        ?string $note = null,
+    ): Transaction {
+        $this->ensureNotDeleted($refund);
+
+        if (! $refund->isRefund()) {
+            throw new FinanceException('El movimiento no es un reembolso.');
+        }
+
+        $this->ensureSameOwner($refund, $destination);
+        [$date, $note] = $this->validateRefundInput($destination, $amount, $occurredOn, $note);
+
+        return DB::transaction(function () use ($refund, $destination, $amount, $date, $note) {
+            $this->validateRefundOf($refund->refund_of_id, $amount, $date, $refund->id);
+
+            return $this->guardBalances([$refund->account, $destination], function () use ($refund, $destination, $amount, $date, $note) {
+                $refund->update([
+                    'account_id' => $destination->id,
+                    'amount_cents' => $amount->cents,
+                    'occurred_on' => $date,
+                    'note' => $note,
+                ]);
+
+                $refund->unsetRelation('account');
+
+                return $refund;
+            });
+        });
+    }
+
+    /**
+     * What is still refundable of an expense: its amount minus its active
+     * refunds (optionally ignoring one refund, the one being edited).
+     */
+    public function refundableCents(Transaction $expense, ?int $exceptRefundId = null): int
+    {
+        return $expense->amount_cents - (int) $expense->refunds()
+            ->when($exceptRefundId !== null, fn ($query) => $query->whereKeyNot($exceptRefundId))
+            ->sum('amount_cents');
+    }
+
+    /**
+     * @return array{0: string, 1: string|null} normalized date (Y-m-d) and note
+     */
+    private function validateRefundInput(Account $destination, Money $amount, DateTimeInterface|string $occurredOn, ?string $note): array
+    {
+        $this->validateAmount($amount);
+        $date = $this->validateDate($occurredOn);
+        $this->validateAccount($destination);
+
+        return [$date, $this->cleanNote($note)];
+    }
+
+    /**
+     * Lock the expense and check a refund of $amount on $date against it.
+     * Must run inside a database transaction.
+     */
+    private function validateRefundOf(?int $expenseId, Money $amount, string $date, ?int $exceptRefundId = null): Transaction
+    {
+        $expense = $expenseId === null ? null : $this->lockExpense($expenseId);
+
+        if ($expense === null) {
+            throw new FinanceException(self::REFUND_MISSING_EXPENSE);
+        }
+
+        if ($expense->type !== TransactionType::Expense) {
+            throw new FinanceException(self::REFUND_ONLY_EXPENSES);
+        }
+
+        $remaining = $this->refundableCents($expense, $exceptRefundId);
+
+        if ($remaining <= 0) {
+            throw new FinanceException(self::REFUND_FULLY_REFUNDED);
+        }
+
+        if ($amount->cents > $remaining) {
+            throw new FinanceException('El reembolso supera lo reembolsable ('.Money::fromCents($remaining)->format().').');
+        }
+
+        if ($date < $expense->occurred_on->toDateString()) {
+            throw new FinanceException('El reembolso no puede ser anterior al gasto ('.SpanishDate::long($expense->occurred_on).').');
+        }
+
+        return $expense;
+    }
+
+    /**
+     * An expense with active refunds keeps an amount of at least what was
+     * refunded and a date not after its first refund.
+     */
+    private function ensureExpenseCoversRefunds(Transaction $expense, Money $amount, string $date): void
+    {
+        $this->lockExpense($expense->id);
+
+        $refunds = $expense->refunds()
+            ->selectRaw('COALESCE(SUM(amount_cents), 0) AS total, MIN(occurred_on) AS first_on')
+            ->toBase()
+            ->first();
+
+        $refunded = (int) $refunds->total;
+
+        if ($amount->cents < $refunded) {
+            throw new FinanceException('El monto del gasto no puede ser menor que lo ya reembolsado ('.Money::fromCents($refunded)->format().').');
+        }
+
+        if ($refunds->first_on !== null && $date > $refunds->first_on) {
+            throw new FinanceException('La fecha del gasto no puede ser posterior a su primer reembolso ('.SpanishDate::long(FinanceClock::toDate($refunds->first_on)).').');
+        }
+    }
+
+    /**
+     * Lock an active movement row of the current owner (FOR UPDATE) until the
+     * enclosing transaction ends. Null when it does not exist, belongs to
+     * another user or was soft deleted.
+     */
+    private function lockExpense(int $id): ?Transaction
+    {
+        return Transaction::query()->whereKey($id)->lockForUpdate()->first();
     }
 
     private function recordSingle(
