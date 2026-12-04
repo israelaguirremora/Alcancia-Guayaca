@@ -177,9 +177,6 @@ it('guards accounts that cannot go negative when a refund is deleted or edited',
     expect(fn () => $this->movements->delete($refund))
         ->toThrow(FinanceException::class, 'No se puede dar de baja: dejaría «Caja» con saldo negativo.');
 
-    // The rejected delete rolled back, but the model in memory still has deleted_at.
-    $refund->refresh();
-
     expect(fn () => $this->movements->updateRefund($refund, $cash, money('10'), '2026-11-21'))
         ->toThrow(FinanceException::class, 'Saldo insuficiente en «Caja»: saldo actual 0.00. ¿Falta registrar un ingreso?')
         ->and(fn () => $this->movements->updateRefund($refund, $this->bank, money('30'), '2026-11-21'))

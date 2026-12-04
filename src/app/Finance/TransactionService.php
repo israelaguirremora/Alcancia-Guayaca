@@ -10,6 +10,7 @@ use Closure;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * All movement mutations. The type of a movement never changes.
@@ -205,6 +206,23 @@ class TransactionService
     {
         $this->ensureNotDeleted($transaction);
 
+        // A rejected delete rolls the database back, but Eloquent already set
+        // deleted_at on this instance: put its in-memory state back too.
+        $attributes = $transaction->getAttributes();
+        $original = $transaction->getRawOriginal();
+
+        try {
+            $this->runDelete($transaction);
+        } catch (Throwable $exception) {
+            $transaction->setRawAttributes($original, true);
+            $transaction->setRawAttributes($attributes);
+
+            throw $exception;
+        }
+    }
+
+    private function runDelete(Transaction $transaction): void
+    {
         if (! $transaction->isTransfer()) {
             $this->guardBalances([$transaction->account], function () use ($transaction) {
                 if ($transaction->type === TransactionType::Expense) {

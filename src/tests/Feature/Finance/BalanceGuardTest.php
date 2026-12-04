@@ -133,6 +133,31 @@ it('rejects deleting an income or an incoming transfer that was already spent', 
     expect(Transaction::count())->toBe(4);
 });
 
+it('restores the model in memory when a delete is rejected', function () {
+    $cash = makeAccount('Efectivo', AccountType::Cash);
+    $savings = makeAccount('Ahorros', AccountType::Savings, '100');
+    $income = $this->movements->recordIncome($cash, null, money('20'), '2026-11-10');
+    $transfer = $this->movements->recordTransfer($savings, $cash, money('10'), '2026-11-10');
+    $expense = $this->movements->recordExpense($savings, null, money('40'), '2026-11-10', Nature::Want);
+    $this->movements->recordRefund($expense, $savings, money('5'), '2026-11-11');
+    $this->movements->recordExpense($cash, null, money('25'), '2026-11-11', Nature::Want);
+
+    foreach ([$income, $transfer->out, $expense] as $movement) {
+        expect(fn () => $this->movements->delete($movement))->toThrow(FinanceException::class);
+
+        expect($movement->trashed())->toBeFalse()
+            ->and($movement->deleted_at)->toBeNull()
+            ->and($movement->isDirty())->toBeFalse();
+    }
+
+    // The same instance can be used again without refresh().
+    $this->movements->recordIncome($cash, null, money('30'), '2026-11-12');
+    $this->movements->delete($income);
+
+    expect($income->trashed())->toBeTrue()
+        ->and($income->fresh()->trashed())->toBeTrue();
+});
+
 it('allows deleting an expense or an income on a checking account', function () {
     $checking = makeAccount('Corriente', AccountType::Checking);
     $income = $this->movements->recordIncome($checking, null, money('20'), '2026-11-10');
