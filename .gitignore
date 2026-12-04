@@ -4,6 +4,10 @@
 !.env.example
 *.env
 !*.env.example
+!.env.prod.example
+
+# Production state written by ./prod on the server
+.deploy-state
 
 # Laravel
 /src/vendor/
