@@ -393,13 +393,18 @@ export function CreateAccountDialog({
 
                     <DialogFooter>
                         <Button
+                            className="max-sm:min-h-11"
                             type="button"
                             variant="outline"
                             onClick={() => close(false)}
                         >
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={form.processing}>
+                        <Button
+                            className="max-sm:min-h-11"
+                            type="submit"
+                            disabled={form.processing}
+                        >
                             Crear cuenta
                         </Button>
                     </DialogFooter>
@@ -520,13 +525,18 @@ export function EditAccountDialog({
 
                     <DialogFooter>
                         <Button
+                            className="max-sm:min-h-11"
                             type="button"
                             variant="outline"
                             onClick={() => onOpenChange(false)}
                         >
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={form.processing}>
+                        <Button
+                            className="max-sm:min-h-11"
+                            type="submit"
+                            disabled={form.processing}
+                        >
                             Guardar cambios
                         </Button>
                     </DialogFooter>
@@ -578,6 +588,7 @@ export function ArchiveAccountDialog({
 
                 <DialogFooter>
                     <Button
+                        className="max-sm:min-h-11"
                         type="button"
                         variant="outline"
                         onClick={() => onOpenChange(false)}
@@ -585,6 +596,7 @@ export function ArchiveAccountDialog({
                         Cancelar
                     </Button>
                     <Button
+                        className="max-sm:min-h-11"
                         type="button"
                         variant="destructive"
                         disabled={form.processing}

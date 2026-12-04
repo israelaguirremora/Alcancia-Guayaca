@@ -83,7 +83,7 @@ export function CreateCategoryDialog({
                     >
                         <Input
                             id="category-name"
-                            className="h-10"
+                            className="h-10 max-sm:min-h-11"
                             autoComplete="off"
                             maxLength={100}
                             value={form.data.name}
@@ -125,13 +125,18 @@ export function CreateCategoryDialog({
 
                     <DialogFooter>
                         <Button
+                            className="max-sm:min-h-11"
                             type="button"
                             variant="outline"
                             onClick={() => close(false)}
                         >
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={form.processing}>
+                        <Button
+                            className="max-sm:min-h-11"
+                            type="submit"
+                            disabled={form.processing}
+                        >
                             Crear categoría
                         </Button>
                     </DialogFooter>
@@ -177,7 +182,7 @@ export function RenameCategoryDialog({
                     >
                         <Input
                             id="category-rename"
-                            className="h-10"
+                            className="h-10 max-sm:min-h-11"
                             autoComplete="off"
                             maxLength={100}
                             value={form.data.name}
@@ -190,13 +195,18 @@ export function RenameCategoryDialog({
 
                     <DialogFooter>
                         <Button
+                            className="max-sm:min-h-11"
                             type="button"
                             variant="outline"
                             onClick={() => onOpenChange(false)}
                         >
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={form.processing}>
+                        <Button
+                            className="max-sm:min-h-11"
+                            type="submit"
+                            disabled={form.processing}
+                        >
                             Guardar
                         </Button>
                     </DialogFooter>
@@ -249,6 +259,7 @@ export function ArchiveCategoryDialog({
 
                 <DialogFooter>
                     <Button
+                        className="max-sm:min-h-11"
                         type="button"
                         variant="outline"
                         onClick={() => onOpenChange(false)}
@@ -256,6 +267,7 @@ export function ArchiveCategoryDialog({
                         Cancelar
                     </Button>
                     <Button
+                        className="max-sm:min-h-11"
                         type="button"
                         variant="destructive"
                         disabled={form.processing}
