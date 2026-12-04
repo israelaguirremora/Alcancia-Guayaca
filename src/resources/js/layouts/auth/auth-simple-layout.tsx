@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import AppLogoIcon from '@/components/app-logo-icon';
+import { PiggyBank } from 'lucide-react';
 import { home } from '@/routes';
 import type { AuthLayoutProps } from '@/types';
 
@@ -13,14 +13,17 @@ export default function AuthSimpleLayout({
             <div className="w-full max-w-sm">
                 <div className="flex flex-col gap-8">
                     <div className="flex flex-col items-center gap-4">
+                        {/* Same piggy bank as the sidebar; the visible app
+                            name is the link's name. */}
                         <Link
                             href={home()}
-                            className="flex flex-col items-center gap-2 font-medium"
+                            className="flex min-h-11 items-center gap-2 rounded-md px-2 text-lg font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                            <div className="mb-1 flex h-9 w-9 items-center justify-center rounded-md">
-                                <AppLogoIcon className="size-9 fill-current text-foreground" />
-                            </div>
-                            <span className="sr-only">{title}</span>
+                            <PiggyBank
+                                className="size-9 shrink-0 text-accent-fg"
+                                aria-hidden="true"
+                            />
+                            <span>Alcancía Guayaca</span>
                         </Link>
 
                         <div className="space-y-2 text-center">
