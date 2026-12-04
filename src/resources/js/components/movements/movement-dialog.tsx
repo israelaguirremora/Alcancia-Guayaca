@@ -24,6 +24,7 @@ import {
 } from '@/components/finance/form-fields';
 import { NumericInput } from '@/components/finance/numeric-input';
 import { AccountCombobox } from '@/components/movements/account-combobox';
+import { RefundForm } from '@/components/movements/refund-form';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -51,18 +52,22 @@ import type {
     MovementRow,
     OccurrencePay,
     OccurrenceRef,
+    RefundExpense,
 } from '@/types/finance';
 
 type Mode =
     | { kind: 'new' }
     | { kind: 'edit'; row: MovementRow }
-    | { kind: 'pay'; occurrence: OccurrenceRef; pay: OccurrencePay };
+    | { kind: 'pay'; occurrence: OccurrenceRef; pay: OccurrencePay }
+    | { kind: 'refund'; expense: RefundExpense };
 
 type MovementDialogApi = {
     openNew: () => void;
     openEdit: (row: MovementRow) => void;
     /** "Pay an occurrence" mode: type fixed by the template, prefilled values. */
     openPay: (occurrence: OccurrenceRef, pay: OccurrencePay) => void;
+    /** "Reembolso" tab with the expense preselected (row button). */
+    openRefund: (expense: RefundExpense) => void;
 };
 
 const MovementDialogContext = createContext<MovementDialogApi | null>(null);
@@ -112,9 +117,15 @@ export function MovementDialogProvider({ children }: { children: ReactNode }) {
         [],
     );
 
+    const openRefund = useCallback((expense: RefundExpense) => {
+        setMode({ kind: 'refund', expense });
+        setSession((value) => value + 1);
+        setOpen(true);
+    }, []);
+
     const api = useMemo(
-        () => ({ openNew, openEdit, openPay }),
-        [openNew, openEdit, openPay],
+        () => ({ openNew, openEdit, openPay, openRefund }),
+        [openNew, openEdit, openPay, openRefund],
     );
 
     return (
@@ -137,11 +148,14 @@ const TYPES: { value: MovementKind; label: string }[] = [
     { value: 'expense', label: 'Gasto' },
     { value: 'income', label: 'Ingreso' },
     { value: 'transfer', label: 'Transferencia' },
+    { value: 'refund', label: 'Reembolso' },
 ];
 
 /**
  * Centered dialog on desktop, bottom sheet on mobile (both Radix dialogs:
- * focus trap, Esc and focus return). Initial focus goes to the amount.
+ * focus trap, Esc and focus return). Initial focus goes to the first field
+ * of the tab: the amount, or the expense of a refund (the first choice when
+ * editing a refund, whose expense is fixed).
  */
 function MovementDialog({
     open,
@@ -156,22 +170,29 @@ function MovementDialog({
 }) {
     const isMobile = useIsMobile();
     const amountRef = useRef<HTMLInputElement>(null);
+    const refundFirstRef = useRef<HTMLInputElement>(null);
+    const editingRefund = mode.kind === 'edit' && mode.row.kind === 'refund';
     const title =
         mode.kind === 'pay'
             ? mode.pay.title
-            : mode.kind === 'edit'
-              ? 'Editar movimiento'
-              : 'Nuevo movimiento';
+            : editingRefund
+              ? 'Editar reembolso'
+              : mode.kind === 'edit'
+                ? 'Editar movimiento'
+                : 'Nuevo movimiento';
     const description =
         mode.kind === 'pay'
             ? 'Registra el movimiento de este pago programado. El tipo lo fija la plantilla.'
-            : mode.kind === 'edit'
-              ? 'Corrige los datos del movimiento.'
-              : 'Registra un gasto, un ingreso o una transferencia.';
+            : editingRefund
+              ? 'Corrige el monto, la cuenta, la fecha o la nota del reembolso.'
+              : mode.kind === 'edit'
+                ? 'Corrige los datos del movimiento.'
+                : 'Registra un gasto, un ingreso, una transferencia o un reembolso.';
 
+    // Only one form is mounted: whichever first field exists gets the focus.
     const focusAmount = (event: Event) => {
         event.preventDefault();
-        amountRef.current?.focus();
+        (refundFirstRef.current ?? amountRef.current)?.focus();
     };
 
     // While an account list is open, Esc only closes that list.
@@ -190,6 +211,7 @@ function MovementDialog({
             mode={mode}
             data={data}
             amountRef={amountRef}
+            refundFirstRef={refundFirstRef}
             onDone={() => onOpenChange(false)}
         />
     );
@@ -218,7 +240,7 @@ function MovementDialog({
             <DialogContent
                 onOpenAutoFocus={focusAmount}
                 onEscapeKeyDown={onEscape}
-                className="max-h-[90svh] overflow-y-auto sm:max-w-xl"
+                className="max-h-[90svh] overflow-y-auto sm:max-w-[40rem]"
             >
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
@@ -247,11 +269,13 @@ function MovementForm({
     mode,
     data,
     amountRef,
+    refundFirstRef,
     onDone,
 }: {
     mode: Mode;
     data: MovementFormData;
     amountRef: RefObject<HTMLInputElement | null>;
+    refundFirstRef: RefObject<HTMLInputElement | null>;
     onDone: () => void;
 }) {
     const editing = mode.kind === 'edit' ? mode.row : null;
@@ -262,7 +286,7 @@ function MovementForm({
             : paying
               ? { ...paying.pay.values }
               : {
-                    type: 'expense',
+                    type: mode.kind === 'refund' ? 'refund' : 'expense',
                     amount: '',
                     occurred_on: data.today,
                     note: '',
@@ -391,7 +415,8 @@ function MovementForm({
         }
     };
 
-    const categories = type === 'transfer' ? [] : data.categories[type];
+    const categories =
+        type === 'expense' || type === 'income' ? data.categories[type] : [];
     const categoryInTree =
         form.data.category_id === null ||
         categories.some(
@@ -636,6 +661,77 @@ function MovementForm({
         </>
     );
 
+    // Four tabs: two rows of two on narrow screens, one row from sm.
+    const tablist = (
+        <div
+            role="tablist"
+            aria-label="Tipo de movimiento"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:grid-cols-4"
+        >
+            {TYPES.map((option, index) => {
+                const selected = option.value === type;
+                // Paying an occurrence: only the template's type is usable.
+                const locked = paying !== null && !selected;
+
+                return (
+                    <button
+                        key={option.value}
+                        ref={(element) => {
+                            tabRefs.current[option.value] = element;
+                        }}
+                        type="button"
+                        role="tab"
+                        id={`movement-tab-${option.value}`}
+                        aria-selected={selected}
+                        aria-controls="movement-panel"
+                        aria-disabled={locked || undefined}
+                        disabled={locked}
+                        tabIndex={selected ? 0 : -1}
+                        onClick={() => changeType(option.value)}
+                        onKeyDown={(event) => onTabKeyDown(event, index)}
+                        className={cn(
+                            'min-h-11 rounded-lg px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-colors',
+                            selected
+                                ? 'bg-accent text-accent-foreground'
+                                : locked
+                                  ? 'cursor-not-allowed text-muted-foreground opacity-60'
+                                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                        )}
+                    >
+                        {option.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+
+    // A refund has its own form: new (with the tabs) or edited (expense fixed).
+    if (editing?.kind === 'refund') {
+        return (
+            <RefundForm
+                mode={{ kind: 'edit', row: editing }}
+                data={data}
+                firstFieldRef={refundFirstRef}
+                onDone={onDone}
+            />
+        );
+    }
+
+    if (type === 'refund') {
+        return (
+            <RefundForm
+                mode={{
+                    kind: 'new',
+                    expense: mode.kind === 'refund' ? mode.expense : null,
+                }}
+                data={data}
+                tabs={tablist}
+                firstFieldRef={refundFirstRef}
+                onDone={onDone}
+            />
+        );
+    }
+
     return (
         <form onSubmit={submit} className="grid gap-4" noValidate>
             {editing ? (
@@ -645,48 +741,7 @@ function MovementForm({
                     registra otro.
                 </p>
             ) : (
-                <div
-                    role="tablist"
-                    aria-label="Tipo de movimiento"
-                    className="grid grid-cols-3 rounded-xl border border-border bg-card p-1"
-                >
-                    {TYPES.map((option, index) => {
-                        const selected = option.value === type;
-                        // Paying an occurrence: only the template's type is usable.
-                        const locked = paying !== null && !selected;
-
-                        return (
-                            <button
-                                key={option.value}
-                                ref={(element) => {
-                                    tabRefs.current[option.value] = element;
-                                }}
-                                type="button"
-                                role="tab"
-                                id={`movement-tab-${option.value}`}
-                                aria-selected={selected}
-                                aria-controls="movement-panel"
-                                aria-disabled={locked || undefined}
-                                disabled={locked}
-                                tabIndex={selected ? 0 : -1}
-                                onClick={() => changeType(option.value)}
-                                onKeyDown={(event) =>
-                                    onTabKeyDown(event, index)
-                                }
-                                className={cn(
-                                    'min-h-11 rounded-lg px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-colors',
-                                    selected
-                                        ? 'bg-accent text-accent-foreground'
-                                        : locked
-                                          ? 'cursor-not-allowed text-muted-foreground opacity-60'
-                                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                                )}
-                            >
-                                {option.label}
-                            </button>
-                        );
-                    })}
-                </div>
+                tablist
             )}
 
             {editing ? (

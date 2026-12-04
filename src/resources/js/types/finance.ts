@@ -47,7 +47,25 @@ export type CategoryRow = CategoryChild & {
     children: CategoryChild[];
 };
 
-export type MovementKind = 'expense' | 'income' | 'transfer';
+export type MovementKind = 'expense' | 'income' | 'transfer' | 'refund';
+
+/** An expense as the "Reembolso" tab shows it (all text formatted by the server). */
+export type RefundExpense = {
+    id: number;
+    occurred_on: string;
+    date_label: string;
+    label: string;
+    category_label: string;
+    nature_label: string;
+    note: string | null;
+    account_id: number;
+    account_name: string;
+    account_archived: boolean;
+    amount_formatted: string;
+    remaining_formatted: string;
+    /** Refundable remaining amount, plain (no thousands separator), for the "total" field. */
+    remaining: string;
+};
 
 /** Account as offered by the movement form (balance already formatted). */
 export type MovementAccount = {
@@ -96,6 +114,13 @@ export type MovementRow = {
     account_label: string;
     nature_label: string | null;
     amount_display: string;
+    /** Refund dated in another month than its expense. */
+    refund_hint: string | null;
+    /** Expense with active refunds: "Reembolsado: …". */
+    refunded_label: string | null;
+    has_refunds: boolean;
+    /** Expense still refundable, or the expense of a refund row (without that refund). */
+    refund: RefundExpense | null;
     edit: MovementEditValues;
     accounts: MovementAccount[];
 };
