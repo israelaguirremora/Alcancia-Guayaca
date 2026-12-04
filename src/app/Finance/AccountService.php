@@ -4,6 +4,8 @@ namespace App\Finance;
 
 use App\Models\Account;
 use App\Ownership\Owner;
+use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,6 +17,9 @@ use Illuminate\Support\Facades\DB;
 class AccountService
 {
     public const DUPLICATE_NAME_MESSAGE = 'Ya existe una cuenta activa con ese nombre y tipo.';
+
+    /** Partial unique index on (user_id, type, lower(btrim(name))) among active accounts. */
+    public const NAME_INDEX = 'accounts_user_type_name_active_unique';
 
     public function __construct(private CardBillingService $billing) {}
 
@@ -50,7 +55,7 @@ class AccountService
 
             $this->billing->validateDays($cutoffDay, $paymentDueDay, $alertDaysBefore);
 
-            return DB::transaction(function () use ($name, $type, $openingBalance, $cutoffDay, $paymentDueDay, $alertDaysBefore) {
+            return $this->writeName(function () use ($name, $type, $openingBalance, $cutoffDay, $paymentDueDay, $alertDaysBefore) {
                 $account = Account::create([
                     'user_id' => Owner::requireId(),
                     'name' => $name,
@@ -73,13 +78,13 @@ class AccountService
             throw new FinanceException("El saldo inicial de una cuenta de {$type->label()} no puede ser negativo.");
         }
 
-        return Account::create([
+        return $this->writeName(fn () => Account::create([
             'user_id' => Owner::requireId(),
             'name' => $name,
             'type' => $type,
             'opening_balance_cents' => $openingBalance->cents,
             'counts_as_available' => $countsAsAvailable ?? $type->countsAsAvailableByDefault(),
-        ]);
+        ]));
     }
 
     public function rename(Account $account, string $name): Account
@@ -90,7 +95,7 @@ class AccountService
             $this->ensureUniqueName($name, $account->type, $account->id);
         }
 
-        $account->update(['name' => $name]);
+        $this->writeName(fn () => $account->update(['name' => $name]));
 
         return $account;
     }
@@ -119,7 +124,7 @@ class AccountService
     {
         if ($account->isArchived()) {
             $this->ensureUniqueName($account->name, $account->type, $account->id);
-            $account->update(['archived_at' => null]);
+            $this->writeName(fn () => $account->update(['archived_at' => null]));
         }
 
         return $account;
@@ -143,6 +148,31 @@ class AccountService
     {
         if ($this->nameTaken($name, $type, $exceptId)) {
             throw new FinanceException(self::DUPLICATE_NAME_MESSAGE);
+        }
+    }
+
+    /**
+     * Run a write that may hit the unique name index. The pre-check can lose
+     * a race with a concurrent insert: the index violation (SQLSTATE 23505)
+     * then becomes the same message as the pre-check. The write runs in its
+     * own transaction (a savepoint inside an outer one), so the violation
+     * does not abort an enclosing transaction.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    private function writeName(Closure $write): mixed
+    {
+        try {
+            return DB::transaction($write);
+        } catch (UniqueConstraintViolationException $exception) {
+            if (str_contains($exception->getMessage(), self::NAME_INDEX)) {
+                throw new FinanceException(self::DUPLICATE_NAME_MESSAGE);
+            }
+
+            throw $exception;
         }
     }
 

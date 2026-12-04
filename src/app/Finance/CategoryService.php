@@ -6,6 +6,8 @@ use App\Models\Category;
 use App\Models\PaymentTemplate;
 use App\Models\Transaction;
 use App\Ownership\Owner;
+use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,6 +25,9 @@ class CategoryService
     public const DELETE_UNCATEGORIZE = 'uncategorize';
 
     public const DUPLICATE_NAME_MESSAGE = 'Ya existe una categoría activa con ese nombre en el mismo nivel.';
+
+    /** Partial unique index on (user_id, kind, coalesce(parent_id, 0), lower(btrim(name))) among active categories. */
+    public const NAME_INDEX = 'categories_user_kind_parent_name_active_unique';
 
     public function create(string $name, CategoryKind $kind, ?Category $parent = null): Category
     {
@@ -50,12 +55,12 @@ class CategoryService
 
         $this->ensureUniqueName($name, $kind, $parent?->id);
 
-        return Category::create([
+        return $this->writeName(fn () => Category::create([
             'user_id' => $owner,
             'name' => $name,
             'kind' => $kind,
             'parent_id' => $parent?->id,
-        ]);
+        ]));
     }
 
     public function rename(Category $category, string $name): Category
@@ -66,7 +71,7 @@ class CategoryService
             $this->ensureUniqueName($name, $category->kind, $category->parent_id, $category->id);
         }
 
-        $category->update(['name' => $name]);
+        $this->writeName(fn () => $category->update(['name' => $name]));
 
         return $category;
     }
@@ -101,7 +106,7 @@ class CategoryService
 
         if ($category->isArchived()) {
             $this->ensureUniqueName($category->name, $category->kind, $category->parent_id, $category->id);
-            $category->update(['archived_at' => null]);
+            $this->writeName(fn () => $category->update(['archived_at' => null]));
         }
 
         return $category;
@@ -238,6 +243,31 @@ class CategoryService
     {
         if ($this->nameTaken($name, $kind, $parentId, $exceptId)) {
             throw new FinanceException(self::DUPLICATE_NAME_MESSAGE);
+        }
+    }
+
+    /**
+     * Run a write that may hit the unique name index. The pre-check can lose
+     * a race with a concurrent insert: the index violation (SQLSTATE 23505)
+     * then becomes the same message as the pre-check. The write runs in its
+     * own transaction (a savepoint inside an outer one), so the violation
+     * does not abort an enclosing transaction.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    private function writeName(Closure $write): mixed
+    {
+        try {
+            return DB::transaction($write);
+        } catch (UniqueConstraintViolationException $exception) {
+            if (str_contains($exception->getMessage(), self::NAME_INDEX)) {
+                throw new FinanceException(self::DUPLICATE_NAME_MESSAGE);
+            }
+
+            throw $exception;
         }
     }
 
