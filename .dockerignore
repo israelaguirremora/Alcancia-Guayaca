@@ -1,0 +1,43 @@
+# Build context is the repository root: compose.dev.yaml (docker/php/Dockerfile)
+# and the production images (docker/prod/Dockerfile) both use it.
+# Allow-list: everything is excluded unless re-included below.
+*
+!docker/php/www.conf
+!docker/php/php.ini
+!docker/prod/
+!src/
+
+# Never in an image: secrets, VCS data, local state.
+**/.env
+**/.env.*
+**/.git
+**/.gitignore
+**/.gitattributes
+docker/prod/systemd/
+
+# Rebuilt inside the image or not needed in production.
+src/vendor/
+src/node_modules/
+src/tests/
+src/storage/
+src/bootstrap/cache/
+src/bootstrap/ssr/
+src/public/build/
+src/public/hot
+src/public/storage
+src/public/fonts-manifest.dev.json
+src/resources/js/actions/
+src/resources/js/routes/
+src/resources/js/wayfinder/
+src/.phpunit.cache/
+src/.phpunit.result.cache
+src/phpunit.xml
+src/phpstan.neon
+src/pint.json
+src/.github/
+src/.editorconfig
+src/components.json
+src/pnpm-workspace.yaml
+src/auth.json
+src/**/*.log
+src/**/.DS_Store
