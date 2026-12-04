@@ -70,8 +70,13 @@ function SheetContent({
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none">
-          <XIcon className="size-4" />
+        {/* 44x44 hit area with a 20px icon, centered on the title row
+            (header padding 16px = top-4; the title is min-h-11). */}
+        <SheetPrimitive.Close
+          aria-label="Cerrar"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring motion-safe:transition-colors absolute top-4 right-4 inline-flex size-11 items-center justify-center rounded-md outline-none focus-visible:ring-2 disabled:pointer-events-none"
+        >
+          <XIcon aria-hidden="true" className="size-5" />
           <span className="sr-only">Cerrar</span>
         </SheetPrimitive.Close>
       </SheetPrimitive.Content>
@@ -106,7 +111,13 @@ function SheetTitle({
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn("text-foreground font-semibold", className)}
+      // Same row as the close button: at least 44px tall (py-3 + one 22px
+      // line), so one line sits centered on the button; room on the right so
+      // a long title never runs under it.
+      className={cn(
+        "text-foreground min-h-11 py-3 pr-14 leading-snug font-semibold",
+        className
+      )}
       {...props}
     />
   )

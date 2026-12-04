@@ -61,8 +61,13 @@ function DialogContent({
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
-          <XIcon />
+        {/* 44x44 hit area with a 20px icon, centered on the title row
+            (content padding 24px = top-6; the title is min-h-11). */}
+        <DialogPrimitive.Close
+          aria-label="Cerrar"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring motion-safe:transition-colors absolute top-6 right-4 inline-flex size-11 items-center justify-center rounded-md outline-none focus-visible:ring-2 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0"
+        >
+          <XIcon aria-hidden="true" className="size-5" />
           <span className="sr-only">Cerrar</span>
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
@@ -100,7 +105,14 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-none font-semibold", className)}
+      // Same row as the close button: at least 44px tall (py-2.5 + one
+      // 24.75px line), so one line sits centered on the button; room on the
+      // right so a long title never runs under it (px-12 keeps mobile's
+      // centered text balanced).
+      className={cn(
+        "min-h-11 px-12 py-2.5 text-lg leading-snug font-semibold sm:pr-12 sm:pl-0",
+        className
+      )}
       {...props}
     />
   )
