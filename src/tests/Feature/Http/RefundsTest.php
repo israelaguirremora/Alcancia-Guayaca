@@ -129,6 +129,59 @@ it('deletes a refund through movements.destroy and protects expenses with refund
         ->and($this->expense->fresh()->trashed())->toBeFalse();
 });
 
+// --- Destination archived after the refund (current behavior, documented) ---
+
+it('rejects editing a refund whose destination was archived, even with only the note changed', function () {
+    $cash = makeAccount('Caja', AccountType::Cash);
+    $refund = $this->movements->recordRefund($this->expense, $cash, money('30'), '2026-11-21', 'Antes');
+    app(AccountService::class)->archive($cash);
+
+    $this->put(route('refunds.update', $refund), ['account_id' => $cash->id, 'amount' => '30', 'occurred_on' => '2026-11-21', 'note' => 'Después'])
+        ->assertSessionHasErrors(['account_id' => 'La cuenta "Caja" está archivada.']);
+
+    expect($refund->fresh())
+        ->account_id->toBe($cash->id)
+        ->note->toBe('Antes');
+});
+
+it('moves a refund off an archived destination to an active account', function () {
+    $cash = makeAccount('Caja', AccountType::Cash);
+    $refund = $this->movements->recordRefund($this->expense, $cash, money('30'), '2026-11-21');
+    app(AccountService::class)->archive($cash);
+
+    $this->put(route('refunds.update', $refund), ['account_id' => $this->bank->id, 'amount' => '30', 'occurred_on' => '2026-11-21', 'note' => ''])
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('toast.message', 'Reembolso actualizado.');
+
+    expect($refund->fresh()->account_id)->toBe($this->bank->id)
+        ->and(balanceOf($cash))->toBe(0)
+        ->and(balanceOf($this->bank))->toBe(43000);
+});
+
+it('deletes a refund whose destination was archived', function () {
+    $cash = makeAccount('Caja', AccountType::Cash);
+    $refund = $this->movements->recordRefund($this->expense, $cash, money('30'), '2026-11-21');
+    app(AccountService::class)->archive($cash);
+
+    $this->delete(route('movements.destroy', $refund))->assertSessionHasNoErrors();
+
+    expect($refund->fresh()->trashed())->toBeTrue()
+        ->and(balanceOf($cash))->toBe(0);
+});
+
+it('rejects deleting a refund when the balance guard would leave the archived destination negative', function () {
+    $cash = makeAccount('Caja', AccountType::Cash);
+    $refund = $this->movements->recordRefund($this->expense, $cash, money('30'), '2026-11-21');
+    $this->movements->recordExpense($cash, null, money('20'), '2026-11-22', Nature::Want);
+    app(AccountService::class)->archive($cash);
+
+    $this->delete(route('movements.destroy', $refund))
+        ->assertSessionHasErrors(['form' => 'No se puede dar de baja: dejaría «Caja» con saldo negativo.']);
+
+    expect($refund->fresh()->trashed())->toBeFalse()
+        ->and(balanceOf($cash))->toBe(1000);
+});
+
 it('rejects lowering an expense below what was refunded through the movement form', function () {
     $this->movements->recordRefund($this->expense, $this->bank, money('30'), '2026-11-21');
 
