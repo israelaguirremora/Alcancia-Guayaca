@@ -46,6 +46,8 @@ App de control de finanzas personales, multiusuario (cada usuario ve solo sus da
 - URLs en español (/cuentas, /categorias), nombres de ruta y código en inglés.
 - Sin dependencias nuevas sin acordarlo; ante un componente faltante, usar elementos nativos o componentes simples propios.
 - Las acciones destructivas (archivar) piden confirmación y explican su efecto.
+- **Migraciones:** toda migración nueva lleva una fecha mayor que la de la última existente. Las migraciones que ya corrieron nunca se renombran.
+- **Pruebas de aislamiento:** antes de comparar a dos usuarios, la prueba comprueba que AMBOS tienen datos del tipo que se evalúa. Una prueba cuyo escenario queda vacío no prueba nada.
 
 ## Arquitectura del frontend
 - **Navegación:** la única navegación es la barra lateral actual. Los componentes antiguos del kit (`app-shell`, `app-sidebar`, `nav-*`, etc.) se eliminaron en el 2B.2a: no recrearlos ni reutilizar sus nombres. El control de contraer/expandir vive en la cabecera de la barra (a la derecha del logo si está expandida; bajo el icono si está contraída), nunca en el pie.
