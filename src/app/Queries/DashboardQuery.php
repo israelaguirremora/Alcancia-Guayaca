@@ -82,15 +82,25 @@ class DashboardQuery
     }
 
     /**
-     * Expenses per month stacked by nature. Card purchases count on their
-     * purchase date. Transfers and deleted movements are excluded.
+     * Expenses per month stacked by nature, net of refunds. Card purchases
+     * count on their purchase date. A refund lowers the bucket of its
+     * ORIGINAL expense (the expense's month and nature), whatever its own
+     * date. Transfers and deleted movements are excluded. A bucket cannot go
+     * below zero: the active refunds of an expense never exceed its amount
+     * (TransactionService).
      *
      * @param  list<CarbonImmutable>  $months
      * @return array<string, mixed>
      */
     private function expenses(array $months): array
     {
-        $rows = $this->monthlySums(TransactionType::Expense, $months, withNature: true);
+        $refunds = $this->refundSums($months);
+        $rows = $this->monthlySums(TransactionType::Expense, $months, withNature: true)
+            ->map(fn ($row) => (object) [
+                'month' => $row->month,
+                'nature' => $row->nature,
+                'total' => $row->total - ($refunds[$row->month.'|'.$row->nature] ?? 0),
+            ]);
 
         $series = [];
 
@@ -439,6 +449,34 @@ class DashboardQuery
             'nature' => $withNature ? $row->nature : null,
             'total' => (int) $row->total,
         ]);
+    }
+
+    /**
+     * Active refunds grouped by the month and nature of their original
+     * (active) expense, for the expenses dated within the months. Both sides
+     * of the join belong to the current owner. Keyed "YYYY-MM|nature".
+     *
+     * @param  list<CarbonImmutable>  $months
+     * @return array<string, int>
+     */
+    private function refundSums(array $months): array
+    {
+        // The refund side gets the user scope and the SoftDeletes scope; the
+        // expense side is filtered explicitly (same user, not deleted).
+        return Transaction::query()
+            ->where('transactions.type', TransactionType::Refund->value)
+            ->join('transactions as expense', fn ($join) => $join
+                ->on('expense.id', '=', 'transactions.refund_of_id')
+                ->on('expense.user_id', '=', 'transactions.user_id'))
+            ->where('expense.type', TransactionType::Expense->value)
+            ->whereNull('expense.deleted_at')
+            ->whereBetween('expense.occurred_on', [$months[0]->toDateString(), end($months)->endOfMonth()->toDateString()])
+            ->selectRaw("to_char(expense.occurred_on, 'YYYY-MM') AS month, expense.nature AS nature, SUM(transactions.amount_cents) AS total")
+            ->groupByRaw("to_char(expense.occurred_on, 'YYYY-MM'), expense.nature")
+            ->toBase()
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->month.'|'.$row->nature => (int) $row->total])
+            ->all();
     }
 
     /**

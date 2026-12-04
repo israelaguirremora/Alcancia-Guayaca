@@ -316,7 +316,8 @@ it('builds the income series and the investment history from the user own rows',
     $this->actingAs($this->a);
     $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
         ->where('income.totals.2.formatted', '300.00')
-        ->where('expenses.totals.2.formatted', '5.00')
+        // 5.00 minus A's 1.00 refund.
+        ->where('expenses.totals.2.formatted', '4.00')
         ->has('savings.history', 1)
         ->where('savings.history.0.formatted', '50.00'));
 });
