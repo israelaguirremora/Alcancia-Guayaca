@@ -1,5 +1,12 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+    ChevronLeft,
+    ChevronRight,
+    Pencil,
+    Plus,
+    Trash2,
+    Undo2,
+} from 'lucide-react';
 import type { RefObject } from 'react';
 import { useRef, useState } from 'react';
 import {
@@ -36,11 +43,15 @@ type Props = {
     movements: MovementRow[];
 };
 
-/** Amount color by kind; the sign (or the transfer label) carries the meaning too. */
+/**
+ * Amount color by kind; the sign and the visible kind label ("Reembolso",
+ * "Transferencia") carry the meaning too.
+ */
 const AMOUNT_TONE: Record<MovementKind, string> = {
     income: 'text-success-fg',
     expense: 'text-danger-fg',
     transfer: 'text-foreground',
+    refund: 'text-success-fg',
 };
 
 function query(month: string, accountId: number | null) {
@@ -102,15 +113,31 @@ function RowActions({
     movement,
     onEdit,
     onDelete,
+    onRefund,
 }: {
     movement: MovementRow;
     onEdit: () => void;
     onDelete: () => void;
+    onRefund: () => void;
 }) {
     const what = `${movement.kind_label.toLowerCase()} del ${movement.date_label} por ${movement.amount_display}`;
+    // Expenses with something left to refund (the server only sends it then).
+    const refundable = movement.kind === 'expense' && movement.refund !== null;
 
     return (
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+            {refundable && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 md:min-h-9"
+                    onClick={onRefund}
+                    aria-label={`Reembolsar ${what}`}
+                >
+                    <Undo2 aria-hidden="true" />
+                    Reembolsar
+                </Button>
+            )}
             <Button
                 type="button"
                 variant="outline"
@@ -163,6 +190,16 @@ function Description({ movement }: { movement: MovementRow }) {
                     {movement.note}
                 </p>
             )}
+            {movement.refund_hint && (
+                <p className="text-sm text-muted-foreground">
+                    {movement.refund_hint}
+                </p>
+            )}
+            {movement.refunded_label && (
+                <p className="text-sm text-muted-foreground">
+                    {movement.refunded_label}
+                </p>
+            )}
         </div>
     );
 }
@@ -178,6 +215,24 @@ function DeleteMovementDialog({
 }) {
     const [processing, setProcessing] = useState(false);
     const isTransfer = movement.kind === 'transfer';
+    const isRefund = movement.kind === 'refund';
+    // The server rejects it too; the dialog only explains why.
+    const blocked = movement.kind === 'expense' && movement.has_refunds;
+    const amount = movement.amount_display.replace(/^[+-]/, '');
+    const title = blocked
+        ? 'Este gasto no se puede dar de baja todavía'
+        : isTransfer
+          ? '¿Dar de baja esta transferencia?'
+          : isRefund
+            ? '¿Dar de baja este reembolso?'
+            : '¿Dar de baja este movimiento?';
+    const text = blocked
+        ? `Tiene reembolsos activos (${movement.refunded_label}). Da de baja primero sus reembolsos y después podrás dar de baja el gasto.`
+        : isTransfer
+          ? `Se eliminará la transferencia completa (${movement.account_label}), con sus dos partes. Los saldos de ambas cuentas volverán a calcularse sin ella.`
+          : isRefund
+            ? `Al dar de baja este reembolso, el monto vuelve a ser reembolsable y el saldo de «${movement.account_label}» baja en ${amount}.`
+            : `El ${movement.kind_label.toLowerCase()} de ${movement.amount_display} del ${movement.date_label} dejará de aparecer en la lista y el saldo de ${movement.account_label} se recalculará sin él.`;
 
     const confirm = () => {
         router.delete(destroy.url(movement.id), {
@@ -198,16 +253,8 @@ function DeleteMovementDialog({
                 }}
             >
                 <DialogHeader>
-                    <DialogTitle>
-                        {isTransfer
-                            ? '¿Dar de baja esta transferencia?'
-                            : '¿Dar de baja este movimiento?'}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {isTransfer
-                            ? `Se eliminará la transferencia completa (${movement.account_label}), con sus dos partes. Los saldos de ambas cuentas volverán a calcularse sin ella.`
-                            : `El ${movement.kind_label.toLowerCase()} de ${movement.amount_display} del ${movement.date_label} dejará de aparecer en la lista y el saldo de ${movement.account_label} se recalculará sin él.`}
-                    </DialogDescription>
+                    <DialogTitle>{title}</DialogTitle>
+                    <DialogDescription>{text}</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <Button
@@ -216,17 +263,19 @@ function DeleteMovementDialog({
                         className="min-h-11"
                         onClick={() => onOpenChange(false)}
                     >
-                        Cancelar
+                        {blocked ? 'Entendido' : 'Cancelar'}
                     </Button>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        className="min-h-11"
-                        disabled={processing}
-                        onClick={confirm}
-                    >
-                        Dar de baja
-                    </Button>
+                    {!blocked && (
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            className="min-h-11"
+                            disabled={processing}
+                            onClick={confirm}
+                        >
+                            Dar de baja
+                        </Button>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -239,7 +288,7 @@ export default function MovementsIndex({
     accountOptions,
     movements,
 }: Props) {
-    const { openNew, openEdit } = useMovementDialog();
+    const { openNew, openEdit, openRefund } = useMovementDialog();
     const pageErrors = formErrors(usePage().props.errors);
     const [deleting, setDeleting] = useState<MovementRow | null>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
@@ -397,6 +446,12 @@ export default function MovementsIndex({
                                                     onDelete={() =>
                                                         setDeleting(movement)
                                                     }
+                                                    onRefund={() =>
+                                                        movement.refund &&
+                                                        openRefund(
+                                                            movement.refund,
+                                                        )
+                                                    }
                                                 />
                                             </td>
                                         </tr>
@@ -443,6 +498,10 @@ export default function MovementsIndex({
                                             onEdit={() => openEdit(movement)}
                                             onDelete={() =>
                                                 setDeleting(movement)
+                                            }
+                                            onRefund={() =>
+                                                movement.refund &&
+                                                openRefund(movement.refund)
                                             }
                                         />
                                     </div>
