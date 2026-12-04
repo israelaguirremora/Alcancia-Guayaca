@@ -234,7 +234,7 @@ class CategoryService
             ->active()
             ->where('kind', $kind->value)
             ->when($parentId === null, fn ($query) => $query->whereNull('parent_id'), fn ($query) => $query->where('parent_id', $parentId))
-            ->whereRaw('lower(trim(name)) = lower(?)', [trim($name)])
+            ->whereRaw('lower(trim(name)) = lower(?)', [self::stripEdges($name)])
             ->when($exceptId !== null, fn ($query) => $query->whereKeyNot($exceptId))
             ->exists();
     }
@@ -271,9 +271,23 @@ class CategoryService
         }
     }
 
+    /**
+     * Strip ALL leading and trailing whitespace: ASCII (tab, newline,
+     * carriage return, vertical tab, form feed), Unicode spaces and
+     * separators (no-break space, em space, ideographic space, line and
+     * paragraph separators) and zero-width characters. SQL btrim() only
+     * strips plain spaces, so names are stored already stripped: then the
+     * index expression lower(btrim(name)) and the pre-check see the same
+     * value.
+     */
+    private static function stripEdges(string $name): string
+    {
+        return preg_replace('/^[\s\p{Z}\x{85}\x{180E}\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]+|[\s\p{Z}\x{85}\x{180E}\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]+$/u', '', $name) ?? trim($name);
+    }
+
     private function cleanName(string $name): string
     {
-        $name = trim($name);
+        $name = self::stripEdges($name);
 
         if ($name === '') {
             throw new FinanceException('El nombre de la categoría es obligatorio.');
