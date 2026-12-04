@@ -1,0 +1,13 @@
+# Runs alcancia-guayaca-backup.service every Sunday at 03:30 (server time).
+# Persistent: a run missed while the server was off happens at next boot.
+[Unit]
+Description=Respaldo semanal de Alcancía Guayaca (domingo 03:30)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=alcancia-guayaca-backup.service
+
+[Install]
+WantedBy=timers.target

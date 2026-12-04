@@ -1,0 +1,15 @@
+# Weekly backup of Alcancía Guayaca. Installed by `./prod install-timer`,
+# which fills in the user and the repository path. Started by the .timer.
+[Unit]
+Description=Respaldo semanal de Alcancía Guayaca
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=__USER__
+SupplementaryGroups=docker
+WorkingDirectory=__APP_DIR__
+ExecStart=__APP_DIR__/prod backup weekly
+Nice=10
+IOSchedulingClass=idle
