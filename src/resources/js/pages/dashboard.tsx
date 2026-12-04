@@ -245,10 +245,13 @@ export default function Dashboard({
                 {/* Row 1: the three charts, same height among them. */}
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     <DashboardCard title="Gastos por mes y naturaleza">
+                        <p className="-mt-2 text-sm text-muted-foreground">
+                            Gastos netos de reembolsos.
+                        </p>
                         {expenses.has_data ? (
                             <MonthlyBarChart
                                 title="Gastos por mes y naturaleza"
-                                description={`Barras apiladas de ${range}: cada barra es el total de gastos del mes, dividido en necesario, gusto, imprevisto y, si existe, sin clasificar. Incluye compras con tarjeta; no incluye transferencias.`}
+                                description={`Barras apiladas de ${range}: cada barra es el total de gastos del mes, neto de reembolsos (un reembolso resta en el mes y la naturaleza del gasto original), dividido en necesario, gusto, imprevisto y, si existe, sin clasificar. Incluye compras con tarjeta; no incluye transferencias.`}
                                 months={months}
                                 series={expenses.series}
                                 totals={expenses.totals}
