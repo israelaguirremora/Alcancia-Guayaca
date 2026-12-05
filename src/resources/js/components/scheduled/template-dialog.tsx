@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode, RefObject } from 'react';
 import { useRef } from 'react';
 import {
     AMOUNT_HINT,
+    FEE_HINT,
     describedBy,
     Field,
     FieldError,
@@ -845,7 +846,7 @@ function TemplateForm({
                     id="template-fee"
                     label="Comisión de transferencia (opcional)"
                     error={errors.fee_amount}
-                    hint={`Lo que el banco cobra aparte en cada pago. Se propone al registrar el pago y se puede cambiar en cada uno. Vacío o 0: sin comisión. ${AMOUNT_HINT}`}
+                    hint={FEE_HINT}
                 >
                     <NumericInput
                         id="template-fee"

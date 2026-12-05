@@ -16,11 +16,14 @@ import {
 import {
     AMOUNT_HINT,
     describedBy,
+    FEE_HINT,
     Field,
     FieldError,
+    FieldPair,
     FormError,
     formErrors,
     NativeSelect,
+    PAIRED_FIELD,
 } from '@/components/finance/form-fields';
 import { NumericInput } from '@/components/finance/numeric-input';
 import { AccountCombobox } from '@/components/movements/account-combobox';
@@ -472,34 +475,50 @@ function MovementForm({
         amountRef.current?.focus();
     };
 
+    const amountField = (
+        <Field
+            id="movement-amount"
+            className={feeEnabled ? PAIRED_FIELD : undefined}
+            label="Monto (USD)"
+            error={errors.amount}
+            hint={
+                fixedAmount !== null
+                    ? `${paying?.pay.amount_hint} Monto fijo. Si pagaste otro monto (multa, recargo, descuento), usa «Pagué otro monto». ${AMOUNT_HINT}`
+                    : paying
+                      ? `${paying.pay.amount_hint} ${AMOUNT_HINT}`
+                      : AMOUNT_HINT
+            }
+        >
+            <NumericInput
+                ref={amountRef}
+                id="movement-amount"
+                kind="money"
+                placeholder="0.00"
+                className="h-11 read-only:bg-muted md:h-10"
+                readOnly={amountLocked}
+                value={form.data.amount}
+                onValueChange={(value) => form.setData('amount', value)}
+                {...describedBy('movement-amount', errors.amount, true)}
+            />
+        </Field>
+    );
+
     const fields = (
         <>
             <FormError message={errors.form} />
 
-            <Field
-                id="movement-amount"
-                label="Monto (USD)"
-                error={errors.amount}
-                hint={
-                    fixedAmount !== null
-                        ? `${paying?.pay.amount_hint} Monto fijo. Si pagaste otro monto (multa, recargo, descuento), usa «Pagué otro monto». ${AMOUNT_HINT}`
-                        : paying
-                          ? `${paying.pay.amount_hint} ${AMOUNT_HINT}`
-                          : AMOUNT_HINT
-                }
-            >
-                <NumericInput
-                    ref={amountRef}
-                    id="movement-amount"
-                    kind="money"
-                    placeholder="0.00"
-                    className="h-11 read-only:bg-muted md:h-10"
-                    readOnly={amountLocked}
-                    value={form.data.amount}
-                    onValueChange={(value) => form.setData('amount', value)}
-                    {...describedBy('movement-amount', errors.amount, true)}
-                />
-            </Field>
+            {feeEnabled ? (
+                <FieldPair>
+                    {amountField}
+                    <FeeField
+                        value={form.data.fee}
+                        error={errors.fee}
+                        onChange={(value) => form.setData('fee', value)}
+                    />
+                </FieldPair>
+            ) : (
+                amountField
+            )}
 
             {fixedAmount !== null && (
                 <div className="grid gap-1">
@@ -518,6 +537,25 @@ function MovementForm({
                         {amountStatus}
                     </p>
                 </div>
+            )}
+
+            {feeEnabled && (
+                <FeeSummary
+                    summary={feeSummary({
+                        amount: form.data.amount,
+                        fee: form.data.fee,
+                        source:
+                            accountName(
+                                type === 'transfer'
+                                    ? form.data.from_account_id
+                                    : form.data.account_id,
+                            ) ?? null,
+                        destination:
+                            type === 'transfer'
+                                ? (accountName(form.data.to_account_id) ?? null)
+                                : undefined,
+                    })}
+                />
             )}
 
             {type === 'transfer' ? (
@@ -556,28 +594,6 @@ function MovementForm({
                     selected={fallback(form.data.account_id)}
                     onChange={(id) => form.setData('account_id', id)}
                     error={errors.account_id}
-                />
-            )}
-
-            {feeEnabled && (
-                <FeeField
-                    value={form.data.fee}
-                    error={errors.fee}
-                    onChange={(value) => form.setData('fee', value)}
-                    summary={feeSummary({
-                        amount: form.data.amount,
-                        fee: form.data.fee,
-                        source:
-                            accountName(
-                                type === 'transfer'
-                                    ? form.data.from_account_id
-                                    : form.data.account_id,
-                            ) ?? null,
-                        destination:
-                            type === 'transfer'
-                                ? (accountName(form.data.to_account_id) ?? null)
-                                : undefined,
-                    })}
                 />
             )}
 
@@ -860,42 +876,45 @@ function FeeField({
     value,
     error,
     onChange,
-    summary,
 }: {
     value: string;
     error?: string;
     onChange: (value: string) => void;
-    summary: string | null;
 }) {
     return (
-        <div className="grid gap-2">
-            <Field
+        <Field
+            id="movement-fee"
+            className={PAIRED_FIELD}
+            label="Comisión de transferencia (opcional)"
+            error={error}
+            hint={FEE_HINT}
+        >
+            <NumericInput
                 id="movement-fee"
-                label="Comisión de transferencia (opcional)"
-                error={error}
-                hint={`Lo que el banco cobra aparte de lo que llega. Se registra como un gasto propio. Vacío o 0: sin comisión. ${AMOUNT_HINT}`}
-            >
-                <NumericInput
-                    id="movement-fee"
-                    kind="money"
-                    placeholder="0.00"
-                    className="h-11 md:h-10"
-                    value={value}
-                    onValueChange={onChange}
-                    {...describedBy('movement-fee', error, true)}
-                />
-            </Field>
-            <p
-                aria-live="polite"
-                className={cn(
-                    'text-sm',
-                    summary
-                        ? 'rounded-lg border border-border bg-muted px-3 py-2'
-                        : 'sr-only',
-                )}
-            >
-                {summary ?? ''}
-            </p>
-        </div>
+                kind="money"
+                placeholder="0.00"
+                className="h-11 md:h-10"
+                value={value}
+                onValueChange={onChange}
+                {...describedBy('movement-fee', error, true)}
+            />
+        </Field>
+    );
+}
+
+/** Live summary of amount + fee, full width below the amount/fee row. */
+function FeeSummary({ summary }: { summary: string | null }) {
+    return (
+        <p
+            aria-live="polite"
+            className={cn(
+                'text-sm',
+                summary
+                    ? 'rounded-lg border border-border bg-muted px-3 py-2'
+                    : 'sr-only',
+            )}
+        >
+            {summary ?? ''}
+        </p>
     );
 }
