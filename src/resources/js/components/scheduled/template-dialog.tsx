@@ -82,6 +82,7 @@ const FIELD_IDS: Record<string, string> = {
     category_id: 'template-category',
     nature: 'template-nature',
     alert_days_before: 'template-alert-days',
+    fee_amount: 'template-fee',
 };
 
 function emptyValues(currentMonth: string): TemplateFormValues {
@@ -102,6 +103,7 @@ function emptyValues(currentMonth: string): TemplateFormValues {
         category_id: null,
         nature: null,
         alert_days_before: '3',
+        fee_amount: '',
     };
 }
 
@@ -464,6 +466,8 @@ function TemplateForm({
             category_id:
                 values.kind === 'contribution' ? null : values.category_id,
             nature: values.kind === 'expense' ? values.nature : null,
+            // Incomes have no transfer fee.
+            fee_amount: values.kind === 'income' ? '' : values.fee_amount,
         }));
 
         const submitOptions = {
@@ -829,6 +833,32 @@ function TemplateForm({
                         {...describedBy(
                             'template-alert-days',
                             errors.alert_days_before,
+                            true,
+                        )}
+                    />
+                </Field>
+            )}
+
+            {/* Default transfer fee (expenses and contributions; incomes have none) */}
+            {!isIncome && (
+                <Field
+                    id="template-fee"
+                    label="Comisión de transferencia (opcional)"
+                    error={errors.fee_amount}
+                    hint={`Lo que el banco cobra aparte en cada pago. Se propone al registrar el pago y se puede cambiar en cada uno. Vacío o 0: sin comisión. ${AMOUNT_HINT}`}
+                >
+                    <NumericInput
+                        id="template-fee"
+                        kind="money"
+                        placeholder="0.00"
+                        className="h-11 md:h-10"
+                        value={data.fee_amount}
+                        onValueChange={(value) =>
+                            form.setData('fee_amount', value)
+                        }
+                        {...describedBy(
+                            'template-fee',
+                            errors.fee_amount,
                             true,
                         )}
                     />

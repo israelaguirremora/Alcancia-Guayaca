@@ -102,6 +102,8 @@ export type MovementEditValues = {
     to_account_id: number | null;
     category_id: number | null;
     nature: string | null;
+    /** Transfer fee as typed ('' = none). Sent only where the form shows it. */
+    fee: string;
 };
 
 export type MovementRow = {
@@ -119,6 +121,14 @@ export type MovementRow = {
     /** Expense with active refunds: "Reembolsado: …". */
     refunded_label: string | null;
     has_refunds: boolean;
+    /** Transfer fee row: locked, managed only through its parent. */
+    is_fee: boolean;
+    /** Fee row: its parent movement (same month) and a description of it. */
+    fee_of: { id: number; label: string } | null;
+    /** Parent with a fee: "Comisión: …". */
+    fee_label: string | null;
+    /** Whether the edit form shows the fee field. */
+    fee_editable: boolean;
     /** Expense still refundable, or the expense of a refund row (without that refund). */
     refund: RefundExpense | null;
     edit: MovementEditValues;
@@ -185,6 +195,8 @@ export type TemplateFormValues = {
     category_id: number | null;
     nature: string | null;
     alert_days_before: string;
+    /** Default transfer fee ('' = none); expenses and contributions. */
+    fee_amount: string;
 };
 
 export type TemplateRow = {

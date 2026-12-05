@@ -2,6 +2,8 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ChevronLeft,
     ChevronRight,
+    Link2,
+    Lock,
     Pencil,
     Plus,
     Trash2,
@@ -109,6 +111,67 @@ function MonthNav({
     );
 }
 
+/**
+ * Move focus to a movement row of the list (the visible one: table on
+ * desktop, stacked list on mobile). Used to reach the parent of a fee row,
+ * which always has the same date and so is on the same month.
+ */
+function goToMovement(id: number) {
+    const target = Array.from(
+        document.querySelectorAll<HTMLElement>(`[data-movement-id="${id}"]`),
+    ).find((element) => element.offsetParent !== null);
+
+    if (!target) {
+        return;
+    }
+
+    const reduced = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+    ).matches;
+    target.scrollIntoView({
+        block: 'center',
+        behavior: reduced ? 'auto' : 'smooth',
+    });
+    target.focus({ preventScroll: true });
+}
+
+/** Focus style of a row reached with goToMovement. */
+const ROW_FOCUS = 'outline-none focus:bg-accent';
+
+/**
+ * A fee row has no actions of its own: it is locked and managed through its
+ * parent, reachable with the button.
+ */
+function FeeRowActions({ movement }: { movement: MovementRow }) {
+    if (!movement.fee_of) {
+        return null;
+    }
+
+    const parentId = movement.fee_of.id;
+
+    return (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+                <Lock aria-hidden="true" className="size-4" />
+                Se edita desde su movimiento
+            </span>
+            <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 md:min-h-9"
+                onClick={() => goToMovement(parentId)}
+            >
+                <Link2 aria-hidden="true" />
+                Ver movimiento
+                <span className="sr-only">
+                    {' '}
+                    principal: {movement.fee_of.label}
+                </span>
+            </Button>
+        </div>
+    );
+}
+
 function RowActions({
     movement,
     onEdit,
@@ -120,6 +183,10 @@ function RowActions({
     onDelete: () => void;
     onRefund: () => void;
 }) {
+    if (movement.is_fee) {
+        return <FeeRowActions movement={movement} />;
+    }
+
     const what = `${movement.kind_label.toLowerCase()} del ${movement.date_label} por ${movement.amount_display}`;
     // Expenses with something left to refund (the server only sends it then).
     const refundable = movement.kind === 'expense' && movement.refund !== null;
@@ -221,6 +288,18 @@ function Description({ movement }: { movement: MovementRow }) {
                     {movement.refunded_label}
                 </p>
             )}
+            {movement.fee_of && (
+                <p className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+                    <Link2 aria-hidden="true" className="size-4 shrink-0" />
+                    {movement.fee_of.label}
+                </p>
+            )}
+            {movement.fee_label && (
+                <p className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+                    <Link2 aria-hidden="true" className="size-4 shrink-0" />
+                    {movement.fee_label} (gasto aparte)
+                </p>
+            )}
         </div>
     );
 }
@@ -254,6 +333,11 @@ function DeleteMovementDialog({
           : isRefund
             ? `Al dar de baja este reembolso, el monto vuelve a ser reembolsable y el saldo de «${movement.account_label}» baja en ${amount}.`
             : `El ${movement.kind_label.toLowerCase()} de ${movement.amount_display} del ${movement.date_label} dejará de aparecer en la lista y el saldo de ${movement.account_label} se recalculará sin él.`;
+    // The fee row goes with its parent.
+    const feeText =
+        !blocked && movement.fee_label
+            ? ` También se dará de baja la comisión vinculada (${movement.fee_label}).`
+            : '';
 
     const confirm = () => {
         router.delete(destroy.url(movement.id), {
@@ -275,7 +359,10 @@ function DeleteMovementDialog({
             >
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
-                    <DialogDescription>{text}</DialogDescription>
+                    <DialogDescription>
+                        {text}
+                        {feeText}
+                    </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <Button
@@ -445,7 +532,12 @@ export default function MovementsIndex({
                                     {movements.map((movement) => (
                                         <tr
                                             key={movement.id}
-                                            className="border-b border-border last:border-0"
+                                            data-movement-id={movement.id}
+                                            tabIndex={-1}
+                                            className={cn(
+                                                'border-b border-border last:border-0',
+                                                ROW_FOCUS,
+                                            )}
                                         >
                                             <td className="px-4 py-3 whitespace-nowrap">
                                                 {movement.date_label}
@@ -500,7 +592,12 @@ export default function MovementsIndex({
                             {movements.map((movement) => (
                                 <li
                                     key={movement.id}
-                                    className="rounded-xl border border-border bg-card p-4"
+                                    data-movement-id={movement.id}
+                                    tabIndex={-1}
+                                    className={cn(
+                                        'rounded-xl border border-border bg-card p-4',
+                                        ROW_FOCUS,
+                                    )}
                                 >
                                     <div className="flex items-start justify-between gap-3">
                                         <Description movement={movement} />

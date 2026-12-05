@@ -261,9 +261,15 @@ const FIELD_IDS: Record<string, string> = {
     to_account_id: 'movement-to',
     category_id: 'movement-category',
     nature: 'movement-nature-first',
+    fee: 'movement-fee',
     occurred_on: 'movement-date',
     note: 'movement-note',
 };
+
+/** Whether a typed amount has a non-zero digit (no parsing: the server validates). */
+function hasValue(amount: string): boolean {
+    return /[1-9]/.test(amount);
+}
 
 function MovementForm({
     mode,
@@ -295,6 +301,7 @@ function MovementForm({
                     to_account_id: null,
                     category_id: null,
                     nature: null,
+                    fee: '',
                 },
     );
     const errors = formErrors(form.errors);
@@ -313,6 +320,17 @@ function MovementForm({
             : data.accounts.filter((account) => allowedTo.includes(account.id));
     const fallback = (id: number | null) =>
         editing?.accounts.find((account) => account.id === id);
+    const accountName = (id: number | null) =>
+        (data.accounts.find((account) => account.id === id) ?? fallback(id))
+            ?.name;
+
+    // Transfer fee: transfers, paying an occurrence (expense or contribution)
+    // and editing an expense that paid one or has a fee. Never plain
+    // expenses, incomes or refunds.
+    const feeEnabled =
+        type === 'transfer' ||
+        (type === 'expense' &&
+            (paying !== null || (editing?.fee_editable ?? false)));
 
     const changeType = (next: MovementKind) => {
         // Paying an occurrence: the template kind fixes the type.
@@ -363,8 +381,8 @@ function MovementForm({
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.transform((values) =>
-            values.type === 'transfer'
+        form.transform((values) => ({
+            ...(values.type === 'transfer'
                 ? {
                       type: values.type,
                       amount: values.amount,
@@ -381,8 +399,10 @@ function MovementForm({
                       nature: values.type === 'expense' ? values.nature : null,
                       occurred_on: values.occurred_on,
                       note: values.note,
-                  },
-        );
+                  }),
+            // Only where the field is shown; the server rejects it elsewhere.
+            ...(feeEnabled ? { fee: values.fee } : {}),
+        }));
 
         const options = {
             preserveScroll: true,
@@ -536,6 +556,28 @@ function MovementForm({
                     selected={fallback(form.data.account_id)}
                     onChange={(id) => form.setData('account_id', id)}
                     error={errors.account_id}
+                />
+            )}
+
+            {feeEnabled && (
+                <FeeField
+                    value={form.data.fee}
+                    error={errors.fee}
+                    onChange={(value) => form.setData('fee', value)}
+                    summary={feeSummary({
+                        amount: form.data.amount,
+                        fee: form.data.fee,
+                        source:
+                            accountName(
+                                type === 'transfer'
+                                    ? form.data.from_account_id
+                                    : form.data.account_id,
+                            ) ?? null,
+                        destination:
+                            type === 'transfer'
+                                ? (accountName(form.data.to_account_id) ?? null)
+                                : undefined,
+                    })}
                 />
             )}
 
@@ -779,5 +821,81 @@ function MovementForm({
                 </Button>
             </div>
         </form>
+    );
+}
+
+/**
+ * Live summary of a payment with a fee. It repeats the typed amounts as they
+ * are (the frontend never adds or formats money): the server stores the fee
+ * as its own expense and Movimientos shows both rows after saving.
+ */
+function feeSummary({
+    amount,
+    fee,
+    source,
+    destination,
+}: {
+    amount: string;
+    fee: string;
+    source: string | null;
+    /** undefined: the movement has no destination account (an expense). */
+    destination?: string | null;
+}): string | null {
+    if (!hasValue(fee) || !hasValue(amount)) {
+        return null;
+    }
+
+    const from = source ?? 'la cuenta de origen';
+    const leaves = `Saldrán de ${from}: ${amount} + ${fee} de comisión.`;
+
+    if (destination === undefined) {
+        return `${leaves} La comisión se registra como un gasto aparte en «Comisiones bancarias».`;
+    }
+
+    return `${leaves} Llegarán a ${destination ?? 'la cuenta de destino'}: ${amount}.`;
+}
+
+/** Optional fixed transfer fee, with the same money input as the amount. */
+function FeeField({
+    value,
+    error,
+    onChange,
+    summary,
+}: {
+    value: string;
+    error?: string;
+    onChange: (value: string) => void;
+    summary: string | null;
+}) {
+    return (
+        <div className="grid gap-2">
+            <Field
+                id="movement-fee"
+                label="Comisión de transferencia (opcional)"
+                error={error}
+                hint={`Lo que el banco cobra aparte de lo que llega. Se registra como un gasto propio. Vacío o 0: sin comisión. ${AMOUNT_HINT}`}
+            >
+                <NumericInput
+                    id="movement-fee"
+                    kind="money"
+                    placeholder="0.00"
+                    className="h-11 md:h-10"
+                    value={value}
+                    onValueChange={onChange}
+                    {...describedBy('movement-fee', error, true)}
+                />
+            </Field>
+            <p
+                aria-live="polite"
+                className={cn(
+                    'text-sm',
+                    summary
+                        ? 'rounded-lg border border-border bg-muted px-3 py-2'
+                        : 'sr-only',
+                )}
+            >
+                {summary ?? ''}
+            </p>
+        </div>
     );
 }
