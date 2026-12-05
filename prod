@@ -94,11 +94,12 @@ need_docker() {
     fi
 }
 
-# stdin cerrado (</dev/null) en cada llamada a docker que no lee stdin:
-# con «sudo docker compose», «exec -T» se cuelga para siempre si stdin es una
-# terminal y stdout no lo es (capturado con $(...) o a un archivo). Se cierra en
-# cada llamada y no aquí, porque restore y pg_restore --list leen un archivo por
-# stdin y los comandos interactivos (psql, shell, artisan) necesitan la terminal.
+# stdin is closed (</dev/null) on every docker call that does not read stdin:
+# with `sudo docker compose`, `exec -T` hangs forever when stdin is a terminal
+# and stdout is not (captured with $(...) or redirected to a file). It is closed
+# at each call site and not here, because restore and pg_restore --list read a
+# file from stdin and the interactive commands (psql, shell, artisan) need the
+# terminal.
 
 # Full compose argv (for run_limited) in COMPOSE_ARGV.
 compose_argv() {
@@ -491,7 +492,11 @@ EOF
     compose exec -T app php artisan up </dev/null
 
     check_up || die "/up no responde tras el despliegue. Mira: ./prod logs web"
-    say "Desplegado: $sha (anterior: ${previous:-ninguno})."
+    if [ "$current" = "$sha" ]; then
+        say "Desplegado: $sha (mismo commit; anterior: ${previous:-ninguno})."
+    else
+        say "Desplegado: $sha (anterior: ${previous:-ninguno})."
+    fi
 }
 
 # --- rollback -----------------------------------------------------------------
@@ -829,7 +834,10 @@ cmd_status() {
     need_docker
     compose ps </dev/null
     echo
-    echo "Versión desplegada: $(state_get CURRENT_SHA) (anterior: $(state_get PREVIOUS_SHA))"
+    local current previous
+    current="$(state_get CURRENT_SHA)"
+    previous="$(state_get PREVIOUS_SHA)"
+    echo "Versión desplegada: $current (anterior: ${previous:-ninguno})"
     echo "Código en disco:    $(git_sha)"
 }
 
