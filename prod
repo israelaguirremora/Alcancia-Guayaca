@@ -121,6 +121,7 @@ compose() {
 # --- time limits --------------------------------------------------------------
 
 # Prints the pid $1 and all its descendants (by parent pid).
+# shellcheck disable=SC2329  # invoked indirectly: run_limited passes it via declare -f
 _limited_tree() {
     local all=" $1 " added=1 p pp table
     table="$(ps -e -o pid= -o ppid=)"
@@ -139,6 +140,7 @@ _limited_tree() {
 # whole process tree. The docker client ignores SIGTERM and runs the compose
 # plugin in its own process group, so neither `timeout` nor a process-group
 # kill reaches everything. Returns 124 on timeout.
+# shellcheck disable=SC2329  # invoked indirectly: run_limited passes it via declare -f
 _limited_watchdog() {
     local secs="$1" pid ticks=0 tree
     shift
@@ -295,7 +297,9 @@ require_free() {
 
 check_env_file() {
     [ -f "$ENV_FILE" ] || die "no existe $ENV_FILE. Cópialo de .env.prod.example y complétalo."
-    if grep -vE '^[[:space:]]*#' "$ENV_FILE" | grep -q 'CHANGE_ME'; then
+    # Process substitution, not a pipe: with pipefail, grep -q quitting at the
+    # first match can make the first grep die of SIGPIPE and the check pass.
+    if grep -q 'CHANGE_ME' < <(grep -vE '^[[:space:]]*#' "$ENV_FILE"); then
         die "$ENV_FILE todavía tiene valores CHANGE_ME. Complétalos antes de desplegar."
     fi
     [ "$(env_get APP_ENV)" = "production" ] || die "APP_ENV debe ser production en $ENV_FILE."
