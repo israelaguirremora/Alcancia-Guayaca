@@ -7,6 +7,8 @@ After=docker.service
 
 [Service]
 Type=oneshot
+# A hung backup must not block forever (the script has its own limits).
+TimeoutStartSec=30min
 User=__USER__
 SupplementaryGroups=docker
 WorkingDirectory=__APP_DIR__
