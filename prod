@@ -401,10 +401,21 @@ cmd_deploy() {
         local branch changed
         branch="$(git -C "$APP_DIR" rev-parse --abbrev-ref HEAD)"
         [ "$branch" = "main" ] || die "la rama actual es «$branch»; el despliegue se hace solo desde main (git switch main)."
-        changed="$(git -C "$APP_DIR" status --porcelain --untracked-files=no)"
+        changed="$(git -C "$APP_DIR" status --short --untracked-files=no)"
         if [ -n "$changed" ]; then
-            printf '%s\n' "$changed" >&2
-            die "hay archivos versionados modificados en el servidor (arriba). Aquí no se editan: los cambios se hacen en el PC de desarrollo, con commit y push. Si quieres conservar algo, cópialo fuera del repositorio; luego descarta el cambio con: git restore <archivo>. El único archivo que se edita aquí es .env.prod."
+            cat >&2 <<EOF
+Error: hay archivos versionados modificados en el servidor; no se despliega.
+$changed
+
+En el servidor solo se edita .env.prod. Si fue un arreglo de emergencia:
+  1. Guarda el arreglo:       git diff > ~/arreglo-servidor.patch
+  2. Cópialo al PC de desarrollo y haz commit allí ese mismo día
+     (por ejemplo: scp, luego git apply arreglo-servidor.patch, commit y push).
+  3. Descártalo aquí:         git checkout -- <archivo>
+  4. Vuelve a ejecutar:       ./prod deploy
+Nada se guarda ni se descarta solo.
+EOF
+            exit 1
         fi
     else
         warn "--skip-git: sin comprobar la rama ni hacer git pull (solo para pruebas)."
