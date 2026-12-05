@@ -17,7 +17,8 @@
 #                     (local test only, e.g. Podman's oom_score_adj; never on the server)
 set -euo pipefail
 
-APP_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+APP_DIR="$(cd "$(dirname "$SELF")" && pwd)"
 cd "$APP_DIR"
 
 ENV_FILE="${PROD_ENV_FILE:-$APP_DIR/.env.prod}"
@@ -388,11 +389,16 @@ check_up() {
     return 1
 }
 
+# --sin-pull (internal): deploy the code already on disk, without git pull. It
+# is what deploy passes to itself when it re-executes after a pull that changed
+# HEAD, so build, backup and migrations always run the newly pulled ./prod.
+# With --sin-pull the script never pulls and never re-executes: no loop.
 cmd_deploy() {
-    local skip_git=0 arg
+    local skip_git=0 no_pull=0 arg
     for arg in "$@"; do
         case "$arg" in
             --skip-git) skip_git=1 ;;
+            --sin-pull) no_pull=1 ;;
             *) die "opción desconocida para deploy: $arg" ;;
         esac
     done
@@ -430,9 +436,20 @@ EOF
         require_free "$docker_root" "$MIN_DEPLOY_KB"
     fi
 
-    if [ "$skip_git" -eq 0 ]; then
+    if [ "$skip_git" -eq 0 ] && [ "$no_pull" -eq 0 ]; then
+        local head_before head_after
+        head_before="$(git -C "$APP_DIR" rev-parse HEAD)"
         say "git pull --ff-only"
-        git -C "$APP_DIR" pull --ff-only
+        git -C "$APP_DIR" pull --ff-only || die "falló git pull --ff-only; no se desplegó nada."
+        head_after="$(git -C "$APP_DIR" rev-parse HEAD)"
+        if [ "$head_after" != "$head_before" ]; then
+            # Nothing is held at this point (no lock, trap or temp file), so a
+            # plain exec is enough. Arguments, environment and stdin pass through.
+            say "Código nuevo (${head_before:0:7} -> ${head_after:0:7}): se relanza deploy con el ./prod descargado."
+            exec "$BASH" "$SELF" deploy "$@" --sin-pull
+        fi
+    elif [ "$no_pull" -eq 1 ] && [ "$skip_git" -eq 0 ]; then
+        say "--sin-pull: se despliega el código ya descargado, sin git pull."
     fi
 
     local sha previous current
@@ -880,6 +897,10 @@ cmd_keygen() {
     "${DOCKER[@]}" run --rm --network none "$image" php artisan key:generate --show --no-ansi </dev/null
 }
 
+# The dispatch is one compound command ending in exit: bash parses it whole
+# before running it, so it never reads past this point of a file replaced
+# while running (for example by git pull during deploy).
+{
 [ $# -ge 1 ] || usage
 cmd="$1"
 shift
@@ -904,3 +925,5 @@ case "$cmd" in
     -h|--help|help) usage ;;
     *)             usage ;;
 esac
+exit
+}

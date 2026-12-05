@@ -109,7 +109,10 @@ cd ~/Projects/alcancia-guayaca
 1. Comprueba: rama `main`, ningún archivo versionado modificado, `.env.prod` completo
    (sin `CHANGE_ME`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY` con `base64:` y
    32 bytes) y al menos 2 GB libres.
-2. `git pull --ff-only` (nunca hace commit ni push).
+2. `git pull --ff-only` (nunca hace commit ni push). Si falla, cancela sin tocar nada. Si
+   trajo commits nuevos, `deploy` se relanza con el `./prod` recién descargado (opción
+   interna `--sin-pull`): ese repite las comprobaciones del paso 1 y hace el resto una sola
+   vez, así que los pasos 3 a 6 siempre corren con el código nuevo.
 3. Construye las imágenes con el nuevo sha y recuerda el anterior en `.deploy-state`.
 4. Cuenta las tablas de la base (límite de 30 s): con tablas hace un respaldo `predeploy`
    (si falla, cancela sin cambiar nada); con cero no respalda (primer despliegue); si no
@@ -120,6 +123,10 @@ cd ~/Projects/alcancia-guayaca
 
 Si una migración falla, la app queda en mantenimiento y el script explica qué hacer.
 Las migraciones nunca se revierten solas.
+
+Opción interna o avanzada: `./prod deploy --sin-pull` despliega el código ya descargado, sin
+hacer `git pull`. Es la que usa el relanzamiento del paso 2; igual comprueba la rama, los
+archivos modificados, `.env.prod` y el espacio libre.
 
 Si `deploy` se niega porque hay archivos versionados modificados, lista los archivos y no
 toca nada. En el servidor no se edita código; si fue un **arreglo de emergencia**:
