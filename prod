@@ -63,6 +63,8 @@ Uso: ./prod <comando> [argumentos]
   restore <archivo>     Restaura un respaldo en la base real (pide confirmación).
   verify-backup [arch]  Prueba un respaldo en una base desechable (por defecto el último).
   install-timer         Instala el timer semanal de systemd (--dry-run para ver).
+  test-timeout [seg]    Simula un paso colgado (sleep en db) y comprueba que el
+                        límite de tiempo lo corta (por defecto a los 5 s).
 EOF
     exit 1
 }
@@ -76,11 +78,11 @@ need_docker() {
     [ "${#DOCKER[@]}" -gt 0 ] && return 0
     if [ -n "${PROD_DOCKER:-}" ]; then
         read -r -a DOCKER <<< "$PROD_DOCKER"
-    elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    elif command -v docker >/dev/null 2>&1 && docker info </dev/null >/dev/null 2>&1; then
         DOCKER=(docker)
-    elif command -v docker >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then
+    elif command -v docker >/dev/null 2>&1 && sudo -n docker info </dev/null >/dev/null 2>&1; then
         DOCKER=(sudo -n docker)
-    elif command -v docker >/dev/null 2>&1 && [ -t 0 ] && sudo docker info >/dev/null; then
+    elif command -v docker >/dev/null 2>&1 && [ -t 0 ] && sudo docker info </dev/null >/dev/null; then
         DOCKER=(sudo docker)
     else
         die "no se puede hablar con Docker. ¿Está instalado y tu usuario en el grupo docker? (sudo usermod -aG docker \$USER y vuelve a entrar)"
@@ -92,15 +94,103 @@ need_docker() {
     fi
 }
 
-compose() {
+# stdin cerrado (</dev/null) en cada llamada a docker que no lee stdin:
+# con «sudo docker compose», «exec -T» se cuelga para siempre si stdin es una
+# terminal y stdout no lo es (capturado con $(...) o a un archivo). Se cierra en
+# cada llamada y no aquí, porque restore y pg_restore --list leen un archivo por
+# stdin y los comandos interactivos (psql, shell, artisan) necesitan la terminal.
+
+# Full compose argv (for run_limited) in COMPOSE_ARGV.
+compose_argv() {
     need_docker
     [ -f "$ENV_FILE" ] || die "no existe $ENV_FILE. Cópialo de .env.prod.example y complétalo."
-    local -a files=(-f "$COMPOSE_FILE")
+    COMPOSE_ARGV=("${COMPOSE[@]}" -p "$PROJECT" -f "$COMPOSE_FILE")
     if [ -n "${PROD_COMPOSE_OVERRIDE:-}" ]; then
-        files+=(-f "$PROD_COMPOSE_OVERRIDE")
+        COMPOSE_ARGV+=(-f "$PROD_COMPOSE_OVERRIDE")
     fi
-    "${COMPOSE[@]}" -p "$PROJECT" "${files[@]}" --env-file "$ENV_FILE" "$@"
+    COMPOSE_ARGV+=(--env-file "$ENV_FILE" "$@")
 }
+
+compose() {
+    compose_argv "$@"
+    "${COMPOSE_ARGV[@]}"
+}
+
+# --- time limits --------------------------------------------------------------
+
+# Prints the pid $1 and all its descendants (by parent pid).
+_limited_tree() {
+    local all=" $1 " added=1 p pp table
+    table="$(ps -e -o pid= -o ppid=)"
+    while [ "$added" -eq 1 ]; do
+        added=0
+        while read -r p pp; do
+            case "$all" in
+                *" $pp "*) case "$all" in *" $p "*) ;; *) all="$all$p "; added=1 ;; esac ;;
+            esac
+        done <<< "$table"
+    done
+    printf '%s\n' "$all"
+}
+
+# Runs "$@" and, after $1 seconds, freezes (SIGSTOP) and kills (SIGKILL) the
+# whole process tree. The docker client ignores SIGTERM and runs the compose
+# plugin in its own process group, so neither `timeout` nor a process-group
+# kill reaches everything. Returns 124 on timeout.
+_limited_watchdog() {
+    local secs="$1" pid ticks=0 tree
+    shift
+    exec 3<&0
+    "$@" <&3 3<&- &
+    pid=$!
+    exec 3<&-
+    # 5 ticks of 0.2 s per second: never cuts before the limit.
+    while kill -0 "$pid" 2>/dev/null; do
+        if [ "$ticks" -ge $((secs * 5)) ]; then
+            tree="$(_limited_tree "$pid")"
+            # shellcheck disable=SC2086
+            kill -STOP $tree 2>/dev/null
+            tree="$(_limited_tree "$pid")"
+            # shellcheck disable=SC2086
+            kill -KILL $tree 2>/dev/null
+            wait "$pid" 2>/dev/null
+            return 124
+        fi
+        sleep 0.2
+        ticks=$((ticks + 1))
+    done
+    wait "$pid"
+}
+
+# run_limited <step> <seconds> <command...>
+# The watchdog runs with the command's own privilege: when the command starts
+# with sudo (user not in the docker group), the watchdog runs under that sudo,
+# because a user-owned process cannot signal root-owned docker processes.
+# stdin and stdout pass through to the command.
+run_limited() {
+    local step="$1" secs="$2" rc=0
+    shift 2
+    local -a priv=()
+    if [ "${1:-}" = "sudo" ]; then
+        priv=(sudo)
+        shift
+        while [[ "${1:-}" == -* ]]; do
+            priv+=("$1")
+            shift
+        done
+    fi
+    "${priv[@]}" bash -c "$(declare -f _limited_tree _limited_watchdog); _limited_watchdog \"\$@\"" \
+        _ "$secs" "$@" || rc=$?
+    if [ "$rc" -eq 124 ]; then
+        printf 'Error: se agotó el tiempo límite (%s s) en el paso «%s»; se forzó el cierre (SIGKILL) del cliente de Docker.\n' \
+            "$secs" "$step" >&2
+    fi
+    return "$rc"
+}
+
+LIMIT_TABLE_CHECK=30
+LIMIT_DB_STEP=600
+LIMIT_PROBE=30
 
 # compose exec without a TTY when stdin is not a terminal (scripts, pipes).
 exec_tty_flags() {
@@ -121,16 +211,16 @@ compose_exec() {
 service_running() {
     local id
     need_docker
-    id="$(compose ps -q "$1" 2>/dev/null | head -n 1)"
-    [ -n "$id" ] && [ "$("${DOCKER[@]}" inspect --format '{{.State.Running}}' "$id" 2>/dev/null)" = "true" ]
+    id="$(compose ps -q "$1" </dev/null 2>/dev/null | head -n 1)"
+    [ -n "$id" ] && [ "$("${DOCKER[@]}" inspect --format '{{.State.Running}}' "$id" </dev/null 2>/dev/null)" = "true" ]
 }
 
 service_health() {
     local id
     need_docker
-    id="$(compose ps -q "$1" 2>/dev/null | head -n 1)"
+    id="$(compose ps -q "$1" </dev/null 2>/dev/null | head -n 1)"
     [ -n "$id" ] || { echo "missing"; return 0; }
-    "${DOCKER[@]}" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null || echo "missing"
+    "${DOCKER[@]}" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" </dev/null 2>/dev/null || echo "missing"
 }
 
 wait_healthy() {
@@ -149,7 +239,7 @@ wait_healthy() {
 
 image_exists() {
     need_docker
-    "${DOCKER[@]}" image inspect "$1" >/dev/null 2>&1
+    "${DOCKER[@]}" image inspect "$1" </dev/null >/dev/null 2>&1
 }
 
 # --- env file and state -------------------------------------------------------
@@ -208,7 +298,13 @@ check_env_file() {
     fi
     [ "$(env_get APP_ENV)" = "production" ] || die "APP_ENV debe ser production en $ENV_FILE."
     [ "$(env_get APP_DEBUG)" = "false" ] || die "APP_DEBUG debe ser false en $ENV_FILE."
-    [ -n "$(env_get APP_KEY)" ] || die "APP_KEY está vacío en $ENV_FILE. Genera una con ./prod keygen."
+    local app_key key_bytes
+    app_key="$(env_get APP_KEY)"
+    [ -n "$app_key" ] || die "APP_KEY está vacío en $ENV_FILE. Genera una con ./prod keygen."
+    # config/app.php fixes the cipher to AES-256-CBC: 32-byte key.
+    [[ "$app_key" == base64:* ]] || die "APP_KEY no empieza con «base64:» en $ENV_FILE. Genera una con ./prod keygen y pégala completa."
+    key_bytes="$(printf '%s' "${app_key#base64:}" | base64 -d 2>/dev/null | wc -c)" || key_bytes=0
+    [ "$key_bytes" -eq 32 ] || die "APP_KEY no es válida en $ENV_FILE: debe ser base64 de 32 bytes (AES-256-CBC) y tiene $key_bytes. Genera una con ./prod keygen y pégala completa."
     [ -n "$(env_get DB_PASSWORD)" ] || die "DB_PASSWORD está vacío en $ENV_FILE."
     [ -n "$(env_get APP_BIND_ADDR)" ] || die "APP_BIND_ADDR está vacío en $ENV_FILE."
 }
@@ -226,20 +322,20 @@ build_images() {
     "${DOCKER[@]}" build -f docker/prod/Dockerfile --target app \
         --build-arg "VITE_APP_NAME=$name" \
         --label "org.opencontainers.image.revision=$sha" \
-        -t "$APP_IMAGE:$sha" .
+        -t "$APP_IMAGE:$sha" . </dev/null
     say "Construyendo $WEB_IMAGE:$sha"
     "${DOCKER[@]}" build -f docker/prod/Dockerfile --target web \
         --build-arg "VITE_APP_NAME=$name" \
         --label "org.opencontainers.image.revision=$sha" \
-        -t "$WEB_IMAGE:$sha" .
+        -t "$WEB_IMAGE:$sha" . </dev/null
 }
 
 point_current() {
     local sha="$1"
     image_exists "$APP_IMAGE:$sha" || die "no existe la imagen $APP_IMAGE:$sha."
     image_exists "$WEB_IMAGE:$sha" || die "no existe la imagen $WEB_IMAGE:$sha."
-    "${DOCKER[@]}" tag "$APP_IMAGE:$sha" "$APP_IMAGE:current"
-    "${DOCKER[@]}" tag "$WEB_IMAGE:$sha" "$WEB_IMAGE:current"
+    "${DOCKER[@]}" tag "$APP_IMAGE:$sha" "$APP_IMAGE:current" </dev/null
+    "${DOCKER[@]}" tag "$WEB_IMAGE:$sha" "$WEB_IMAGE:current" </dev/null
 }
 
 cmd_build() {
@@ -252,23 +348,27 @@ cmd_build() {
 
 cmd_up() {
     image_exists "$APP_IMAGE:current" || die "no hay imágenes «current». Ejecuta ./prod deploy."
-    compose up -d
+    compose up -d </dev/null
 }
 
 cmd_down() {
     if [ $# -gt 0 ]; then
         die "./prod down no acepta opciones ($*). Los volúmenes (datos) nunca se borran desde aquí."
     fi
-    compose down
+    compose down </dev/null
 }
 
 # --- deploy -------------------------------------------------------------------
 
-db_has_tables() {
+# Prints the number of tables in the public schema. Fails (non-zero) on any
+# error, timeout or non-numeric output: a failed check never means "empty".
+db_table_count() {
     local count
-    count="$(compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select count(*) from information_schema.tables where table_schema = '"'"'public'"'"'"')"
+    compose_argv exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select count(*) from information_schema.tables where table_schema = '"'"'public'"'"'"'
+    count="$(run_limited "comprobar si la base tiene datos" "$LIMIT_TABLE_CHECK" "${COMPOSE_ARGV[@]}" </dev/null)" || return 1
     count="$(printf '%s' "$count" | tr -d '[:space:]')"
-    [ -n "$count" ] && [ "$count" -gt 0 ]
+    [[ "$count" =~ ^[0-9]+$ ]] || return 1
+    printf '%s' "$count"
 }
 
 check_up() {
@@ -280,7 +380,7 @@ check_up() {
         say "http://$addr:$port/up responde 200."
         return 0
     fi
-    if compose exec -T web wget -q -O /dev/null "http://127.0.0.1:8080/up"; then
+    if compose exec -T web wget -q -O /dev/null "http://127.0.0.1:8080/up" </dev/null; then
         say "/up responde dentro del contenedor web."
         return 0
     fi
@@ -313,7 +413,7 @@ cmd_deploy() {
     need_docker
     require_free "$APP_DIR" "$MIN_DEPLOY_KB"
     local docker_root
-    docker_root="$("${DOCKER[@]}" info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+    docker_root="$("${DOCKER[@]}" info --format '{{.DockerRootDir}}' </dev/null 2>/dev/null || true)"
     if [ -n "$docker_root" ] && [ -d "$docker_root" ]; then
         require_free "$docker_root" "$MIN_DEPLOY_KB"
     fi
@@ -334,10 +434,13 @@ cmd_deploy() {
     build_images "$sha"
 
     say "Base de datos"
-    compose up -d db
+    compose up -d db </dev/null
     wait_healthy db 120 || die "la base de datos no arrancó. Mira: ./prod logs db"
 
-    if db_has_tables; then
+    local table_count
+    table_count="$(db_table_count)" \
+        || die "no se pudo comprobar si la base tiene datos; no se despliega. Revisa el estado con ./prod status (y ./prod logs db). No se cambió nada."
+    if [ "$table_count" -gt 0 ]; then
         say "Respaldo previo al despliegue"
         cmd_backup predeploy || die "falló el respaldo previo. Despliegue cancelado; no se cambió nada."
     else
@@ -346,19 +449,19 @@ cmd_deploy() {
 
     if service_running app; then
         say "Modo mantenimiento (versión anterior)"
-        compose exec -T app php artisan down || warn "no se pudo activar el mantenimiento en la versión anterior; sigo."
+        compose exec -T app php artisan down </dev/null || warn "no se pudo activar el mantenimiento en la versión anterior; sigo."
     fi
 
     say "Arrancando la versión $sha"
     point_current "$sha"
     state_write "$sha" "$previous"
-    compose up -d
+    compose up -d </dev/null
     wait_healthy web 180 || die "web no quedó sano. Mira: ./prod logs web y ./prod logs app. Para volver atrás: ./prod rollback"
 
-    compose exec -T app php artisan down >/dev/null 2>&1 || true
+    compose exec -T app php artisan down </dev/null >/dev/null 2>&1 || true
 
     say "Migraciones"
-    if ! compose exec -T app php artisan migrate --force; then
+    if ! compose exec -T app php artisan migrate --force </dev/null; then
         cat >&2 <<EOF
 
 Error: falló una migración. La app sigue en modo mantenimiento.
@@ -374,7 +477,7 @@ EOF
     fi
 
     say "Saliendo de mantenimiento"
-    compose exec -T app php artisan up
+    compose exec -T app php artisan up </dev/null
 
     check_up || die "/up no responde tras el despliegue. Mira: ./prod logs web"
     say "Desplegado: $sha (anterior: ${previous:-ninguno})."
@@ -400,7 +503,7 @@ AVISO: rollback cambia solo las imágenes (código) a $target.
        deshacerlo es ./prod restore con el respaldo predeploy de ese despliegue.
 EOF
     point_current "$target"
-    compose up -d
+    compose up -d </dev/null
     wait_healthy web 180 || die "web no quedó sano tras el rollback. Mira: ./prod logs web"
     if [ -n "$current" ] && [ "$current" != "$target" ]; then
         state_write "$target" "$current"
@@ -508,10 +611,12 @@ cmd_backup() {
     tmp="$base.dump.partial"
     (
         umask 077
-        compose exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$tmp"
-    ) || { rm -f -- "$tmp"; die "pg_dump falló."; }
+        compose_argv exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom'
+        run_limited "pg_dump" "$LIMIT_DB_STEP" "${COMPOSE_ARGV[@]}" </dev/null > "$tmp"
+    ) || { rm -f -- "$tmp"; die "pg_dump falló; no se guardó ningún respaldo."; }
     [ -s "$tmp" ] || { rm -f -- "$tmp"; die "el respaldo quedó vacío."; }
-    if ! compose exec -T db pg_restore --list < "$tmp" > /dev/null; then
+    compose_argv exec -T db pg_restore --list
+    if ! run_limited "comprobar el respaldo con pg_restore --list" "$LIMIT_DB_STEP" "${COMPOSE_ARGV[@]}" < "$tmp" > /dev/null; then
         rm -f -- "$tmp"
         die "el respaldo no se puede leer con pg_restore."
     fi
@@ -549,25 +654,28 @@ cmd_verify_backup() {
 
     say "Verificando $file en un contenedor desechable ($name, sin puertos ni red)"
     # shellcheck disable=SC2064
-    trap "\"\${DOCKER[@]}\" rm -f '$name' >/dev/null 2>&1 || true" EXIT
+    trap "\"\${DOCKER[@]}\" rm -f '$name' </dev/null >/dev/null 2>&1 || true" EXIT
     "${DOCKER[@]}" run -d --name "$name" --network none --memory 1g \
         --tmpfs /var/lib/postgresql:rw,size=2g \
         -e POSTGRES_USER=verify -e POSTGRES_DB=verify -e POSTGRES_PASSWORD="$password" \
-        "$image" > /dev/null
+        "$image" </dev/null > /dev/null
 
     local waited=0
-    until "${DOCKER[@]}" exec "$name" pg_isready -h 127.0.0.1 -U verify -d verify >/dev/null 2>&1; do
+    until run_limited "esperar la base desechable" "$LIMIT_PROBE" \
+            "${DOCKER[@]}" exec "$name" pg_isready -h 127.0.0.1 -U verify -d verify </dev/null >/dev/null 2>&1; do
         [ "$waited" -lt 90 ] || die "la base desechable no arrancó."
         sleep 2
         waited=$((waited + 2))
     done
 
     say "pg_restore"
-    "${DOCKER[@]}" exec -i "$name" pg_restore -U verify -d verify --no-owner --no-privileges --exit-on-error < "$file" \
+    run_limited "pg_restore en la base desechable" "$LIMIT_DB_STEP" \
+        "${DOCKER[@]}" exec -i "$name" pg_restore -U verify -d verify --no-owner --no-privileges --exit-on-error < "$file" \
         || die "pg_restore terminó con errores: el respaldo NO sirve."
 
     say "Validando restricciones"
-    "${DOCKER[@]}" exec -i "$name" psql -U verify -d verify -v ON_ERROR_STOP=1 -q <<'SQL' || die "falló la validación de restricciones."
+    run_limited "validar restricciones" "$LIMIT_DB_STEP" \
+        "${DOCKER[@]}" exec -i "$name" psql -U verify -d verify -v ON_ERROR_STOP=1 -q <<'SQL' || die "falló la validación de restricciones."
 DO $$
 DECLARE c record;
 BEGIN
@@ -580,13 +688,15 @@ BEGIN
     END LOOP;
 END $$;
 SQL
-    "${DOCKER[@]}" exec -i "$name" psql -U verify -d verify -tA <<'SQL'
+    run_limited "contar restricciones" "$LIMIT_DB_STEP" \
+        "${DOCKER[@]}" exec -i "$name" psql -U verify -d verify -tA <<'SQL'
 SELECT 'restricciones (fk/check/unique/pk): ' || count(*) || ', sin validar: ' || count(*) FILTER (WHERE NOT convalidated)
 FROM pg_constraint WHERE connamespace = 'public'::regnamespace;
 SQL
 
     say "Filas por tabla"
-    "${DOCKER[@]}" exec -i "$name" psql -U verify -d verify -tA -F ' ' <<'SQL'
+    run_limited "contar filas por tabla" "$LIMIT_DB_STEP" \
+        "${DOCKER[@]}" exec -i "$name" psql -U verify -d verify -tA -F ' ' <<'SQL'
 SELECT 'users', count(*) FROM users
 UNION ALL SELECT 'accounts', count(*) FROM accounts
 UNION ALL SELECT 'categories', count(*) FROM categories
@@ -597,7 +707,7 @@ UNION ALL SELECT 'payment_occurrences', count(*) FROM payment_occurrences
 UNION ALL SELECT 'migrations', count(*) FROM migrations;
 SQL
 
-    "${DOCKER[@]}" rm -f "$name" > /dev/null
+    "${DOCKER[@]}" rm -f "$name" </dev/null > /dev/null
     trap - EXIT
     say "Respaldo válido: $file (contenedor desechable eliminado; la base real no se tocó)."
 }
@@ -630,7 +740,7 @@ EOF
     cmd_backup predeploy || die "falló el respaldo de seguridad; no se restauró nada."
 
     say "Deteniendo web y app"
-    compose stop web app
+    compose stop web app </dev/null
 
     say "Restaurando"
     if ! compose exec -T db sh -c '
@@ -649,9 +759,9 @@ EOF
     fi
 
     say "Arrancando"
-    compose up -d
+    compose up -d </dev/null
     wait_healthy web 180 || warn "web no quedó sano. Mira: ./prod logs web"
-    compose exec -T app php artisan migrate:status 2>/dev/null | tail -n 5 || true
+    compose exec -T app php artisan migrate:status </dev/null 2>/dev/null | tail -n 5 || true
     local sha
     sha="$(basename "$file" | sed -nE 's/^alcancia-[a-z]+-[0-9]{8}T[0-9]{6}Z-([0-9a-f]+)\.dump$/\1/p')"
     say "Restaurado $file."
@@ -706,7 +816,7 @@ cmd_install_timer() {
 
 cmd_status() {
     need_docker
-    compose ps
+    compose ps </dev/null
     echo
     echo "Versión desplegada: $(state_get CURRENT_SHA) (anterior: $(state_get PREVIOUS_SHA))"
     echo "Código en disco:    $(git_sha)"
@@ -722,12 +832,33 @@ cmd_artisan() {
     fi
 }
 
+# Simulates a hung step: a sleep in the db container under a short limit,
+# then checks that no compose client of that call is left.
+cmd_test_timeout() {
+    local secs="${1:-5}" rc=0 start left
+    [[ "$secs" =~ ^[0-9]+$ ]] && [ "$secs" -ge 1 ] && [ "$secs" -lt 59 ] \
+        || die "uso: ./prod test-timeout [segundos, de 1 a 58]"
+    service_running db || die "la base de datos no está en marcha (./prod up)."
+    say "Simulando un paso colgado: sleep 59 en db, con límite de $secs s"
+    compose_argv exec -T db sleep 59
+    start=$SECONDS
+    run_limited "prueba de límite (sleep en db)" "$secs" "${COMPOSE_ARGV[@]}" </dev/null || rc=$?
+    [ "$rc" -eq 124 ] || die "el paso terminó con código $rc en lugar de cortarse."
+    say "Cortado a los $((SECONDS - start)) s."
+    left="$(pgrep -af -- 'exec -T db sleep 59' || true)"
+    if [ -n "$left" ]; then
+        printf '%s\n' "$left" >&2
+        die "quedaron procesos del cliente de Docker (arriba)."
+    fi
+    say "No quedó ningún proceso del cliente. (El sleep dentro del contenedor termina solo en menos de un minuto.)"
+}
+
 cmd_keygen() {
     local image="$APP_IMAGE:current"
     need_docker
     image_exists "$image" || image="$APP_IMAGE:$(git_sha)"
     image_exists "$image" || die "no hay imagen construida. Ejecuta primero ./prod build."
-    "${DOCKER[@]}" run --rm --network none "$image" php artisan key:generate --show --no-ansi
+    "${DOCKER[@]}" run --rm --network none "$image" php artisan key:generate --show --no-ansi </dev/null
 }
 
 [ $# -ge 1 ] || usage
@@ -750,6 +881,7 @@ case "$cmd" in
     restore)       cmd_restore "$@" ;;
     verify-backup) cmd_verify_backup "$@" ;;
     install-timer) cmd_install_timer "$@" ;;
+    test-timeout)  cmd_test_timeout "$@" ;;
     -h|--help|help) usage ;;
     *)             usage ;;
 esac
