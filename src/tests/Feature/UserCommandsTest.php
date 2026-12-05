@@ -25,7 +25,7 @@ it('creates a user with a hidden, confirmed password and copies the catalog only
     expect($user->name)->toBe('Ana Pérez')
         ->and(Hash::check(NEW_PASSWORD, $user->password))->toBeTrue()
         ->and($user->refresh()->must_change_password)->toBeFalse()
-        ->and(Category::acrossAllUsers()->where('user_id', $user->id)->count())->toBe(20)
+        ->and(Category::acrossAllUsers()->where('user_id', $user->id)->count())->toBe(21)
         ->and(Category::acrossAllUsers()->where('user_id', $other->id)->count())->toBe(0);
 });
 

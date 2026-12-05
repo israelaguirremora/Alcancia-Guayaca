@@ -71,7 +71,9 @@ it('creates the demo data once and is idempotent', function (string $today) {
     seedDemo();
 
     $counts = fn () => [Account::count(), Category::count(), CardBillingRule::count(), Transaction::withTrashed()->count(), PaymentTemplate::count(), PaymentOccurrence::count()];
-    expect($counts())->toBe([5, 8, 1, 32, 7, 2])
+    // 9 categories and 33 movements: the demo card payment carries a fee
+    // (its own expense row, in the catalog category «Comisiones bancarias»).
+    expect($counts())->toBe([5, 9, 1, 33, 7, 2])
         ->and(Account::where('name', 'not like', 'Demo %')->count())->toBe(0);
 
     $card = Account::where('name', 'Demo Tarjeta')->sole();
@@ -100,7 +102,7 @@ it('creates the demo data once and is idempotent', function (string $today) {
 
     seedDemo();
 
-    expect($counts())->toBe([5, 8, 1, 32, 7, 2]);
+    expect($counts())->toBe([5, 9, 1, 33, 7, 2]);
 })->with([
     'end of month' => ['2026-11-29 10:00'],
     'first day after a short month' => ['2027-03-01 08:00'],
