@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $category_id
  * @property Nature|null $nature
  * @property int $alert_days_before
+ * @property int|null $fee_amount_cents default transfer fee (expenses and contributions)
  * @property Carbon|null $archived_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -44,7 +45,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'user_id',
     'name', 'kind', 'recurrence', 'starts_on', 'day_from', 'day_to', 'duration_value', 'duration_unit',
-    'amount_mode', 'amount_min_cents', 'amount_max_cents', 'account_id', 'category_id', 'nature', 'alert_days_before', 'archived_at',
+    'amount_mode', 'amount_min_cents', 'amount_max_cents', 'account_id', 'category_id', 'nature', 'alert_days_before', 'fee_amount_cents', 'archived_at',
 ])]
 class PaymentTemplate extends Model
 {
@@ -65,6 +66,7 @@ class PaymentTemplate extends Model
             'amount_max_cents' => 'integer',
             'nature' => Nature::class,
             'alert_days_before' => 'integer',
+            'fee_amount_cents' => 'integer',
             'archived_at' => 'datetime',
         ];
     }
