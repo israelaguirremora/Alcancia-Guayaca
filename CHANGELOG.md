@@ -82,6 +82,11 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-12-03: Timer semanal de systemd (`docker/prod/systemd/`, domingo 03:30, `Persistent=true`, retraso aleatorio de 10 min) instalado con `./prod install-timer`.
 - 2026-12-03: Guía `DESPLIEGUE.md`: primera instalación, actualizar, rollback, respaldos, lo que nunca se hace, activar HTTPS, problemas frecuentes y cómo revisar puertos, memoria y disco.
 - 2026-12-03: Reglas en `CLAUDE.md`: **Producción**, **Respaldos**, **HTTP** y **Datos reales**.
+- 2026-12-04: `./prod`: límites de tiempo con cierre forzado (`run_limited`): al vencer, congela (SIGSTOP) y mata (SIGKILL) todo el árbol del cliente de Docker, con el mismo `sudo` que el comando, y dice qué paso se cortó. 30 s para contar las tablas del despliegue; 10 min para `pg_dump`, `pg_restore --list` y los pasos de `verify-backup` con la base (30 s cada espera de la base desechable). Un `pg_dump` cortado borra el temporal y el respaldo falla.
+- 2026-12-04: `./prod test-timeout [segundos]`: simula un paso colgado (`sleep 59` en `db`) y comprueba que se corta y que no queda ningún cliente de Docker.
+- 2026-12-04: `TimeoutStartSec=30min` en `alcancia-guayaca-backup.service` (requiere volver a ejecutar `./prod install-timer`).
+- 2026-12-04: `.env.prod`: `APP_KEY` debe empezar con `base64:` y decodificar a 32 bytes (AES-256-CBC); si no, `deploy` se niega y remite a `./prod keygen`.
+- 2026-12-04: `DESPLIEGUE.md`: hallazgo del cuelgue de `sudo docker compose exec` con su tabla de pruebas y la excepción sin explicar, política de arreglos de emergencia, cómo probar los límites de tiempo y límites aceptados (respaldos en el mismo disco y sin cifrar, timer sin avisos ni verificación).
 
 ### Eliminado
 - 2026-12-04: Llaves de acceso: función de Fortify, su configuración y limitador, la ruta `.well-known`, la confirmación con llave, la gestión en Ajustes y sus componentes; los traits de llaves y doble factor del modelo `User` y el estado `withTwoFactor` de la fábrica. La tabla `passkeys` y las columnas `two_factor_*` quedan sin uso (sin migración).
@@ -94,6 +99,8 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-11-29: Layouts del kit sin uso: `app-header-layout`, `app-sidebar-layout`, `auth-card-layout` y `auth-split-layout`. Se conserva `auth-simple-layout`, que usan el inicio de sesión y las demás pantallas de autenticación.
 
 ### Cambiado
+- 2026-12-04: `./prod deploy` con archivos versionados modificados sigue negándose, pero lista los archivos (`git status --short`) e imprime los pasos: `git diff > ~/arreglo-servidor.patch`, commit en el PC de desarrollo ese mismo día, `git checkout -- <archivo>` y volver a desplegar. No guarda ni descarta nada solo.
+- 2026-12-04: Todas las llamadas de `./prod` a Docker que no leen stdin llevan `</dev/null`; las que leen un archivo (`restore`, `pg_restore --list`) y las interactivas (`psql`, `shell`, `artisan`) no cambian.
 - 2026-11-28: El contenedor de Vite incluye PHP (se construye sobre la imagen `app`), porque el plugin Wayfinder del starter kit ejecuta `php artisan wayfinder:generate`.
 - 2026-11-28: Registro de usuarios desactivado: se quitó la característica de registro de Fortify, la página de registro y sus enlaces en las pantallas de bienvenida e inicio de sesión.
 - 2026-11-28: Los cuatro servicios de compose tienen `oom_score_adj` (por defecto 200; `./dev` exporta `OOM_SCORE_ADJ` como el mayor entre el valor de la sesión y 200), lo que permite `podman exec`. `./dev shell`, `./dev artisan` y `./dev psql` vuelven a usar `podman exec` sobre el contenedor en ejecución, en lugar de contenedores efímeros (`run --rm`). Si el servicio no está levantado, indican ejecutar `./dev up`.
@@ -164,6 +171,7 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-12-03: Si el índice único de nombres de cuentas o categorías saltaba (una fila insertada entre la comprobación del servicio y la escritura, SQLSTATE 23505), la app respondía HTTP 500; ahora muestra el mismo mensaje en español que la comprobación previa. La escritura va en su propia transacción (punto de guardado) para no abortar una transacción externa.
 - 2026-12-03: `demo:sembrar` dice «La cuenta de demostración «…» está archivada» cuando la cuenta existe archivada, en lugar de «Falta…». No desarchiva nada.
 - 2026-12-03: Tras un `delete` rechazado, `TransactionService` restaura el estado en memoria del movimiento (sin `deleted_at`).
+- 2026-12-04: En el servidor, `sudo docker compose exec -T` se colgaba con stdin terminal y stdout capturado: al interrumpir la comprobación de tablas, `deploy` la tomaba como «base vacía» y se saltaba el respaldo previo aunque hubiera datos. Ahora la comprobación tiene tres resultados (0: sin respaldo; más de 0: respaldo; cualquier fallo, límite vencido o salida no numérica: cancela antes del modo mantenimiento con «no se pudo comprobar si la base tiene datos; no se despliega»).
 ### Problemas conocidos
 - 2026-12-03: La base no garantiza que `refund_of_id` apunte a un gasto ni que la suma de reembolsos no supere el gasto: lo garantiza `TransactionService`. Filas insertadas a mano podrían dejar un mes del panel en negativo.
 - 2026-12-03: El bloque de reembolsos de `demo:sembrar` dice «Falta la cuenta de demostración …» también cuando la cuenta existe pero está archivada (mismo mensaje que el bloque de pagos programados). (Resuelto el 2026-12-03.)
@@ -187,3 +195,7 @@ Bitácora de cambios y funcionalidades de Alcancía Guayaca. Formato basado en K
 - 2026-12-03: La imagen `app` mide unos 594 MB: la base `php:8.4-fpm` trae los compiladores en sus capas; se quitan en una capa posterior (no quedan instalados), pero el tamaño no baja.
 - 2026-12-03: El despliegue se verificó con Podman, no con Docker. Con Podman sin root, nginx ve todas las conexiones con la misma IP de origen (el límite de `/login` pasa a ser global) y no aplica las opciones de rotación de registros; con Docker en el servidor deberían aplicarse.
 - 2026-12-03: Las imágenes de shas viejos no se borran solas; la guía explica cómo borrarlas a mano.
+- 2026-12-04: `deploy` hace `git pull` y sigue con el código de `./prod` que ya estaba en memoria (git reemplaza el archivo con un inodo nuevo, así que no se corrompe): un cambio en `./prod` rige desde el despliegue siguiente. No se cambió.
+- 2026-12-04: `./prod status` muestra «(anterior: )» vacío cuando no hay versión anterior registrada, mientras que `deploy` dice «ninguno». No se cambió.
+- 2026-12-04: En `check_env_file`, `grep … | grep -q 'CHANGE_ME'` con `pipefail` tiene una carrera teórica (aviso SC2337 de shellcheck). No se cambió.
+- 2026-12-04: Los límites de tiempo y el cierre de stdin se probaron con stubs en el PC de desarrollo, no contra Docker en el servidor.
