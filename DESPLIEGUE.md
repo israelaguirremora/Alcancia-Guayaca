@@ -15,9 +15,33 @@ Marcadores que debes reemplazar por tus valores (nunca los escribas en un archiv
 ## 1. Requisitos (ya hechos)
 
 - Ubuntu Server 26.04 LTS con Docker Engine y el plugin compose del repositorio oficial de Docker.
-- Tu usuario está en el grupo `docker` (`groups` lo muestra; si no: `sudo usermod -aG docker $USER` y vuelve a entrar).
+- Tu usuario puede usar `sudo`. En este servidor **no** está en el grupo `docker`: `./prod` usa
+  `sudo docker` (ver «Docker con o sin sudo» abajo).
 - Acceso SSH a GitHub con el alias de host `github-alcancia` en `~/.ssh/config`.
 - Pi-hole ocupa los puertos 53, 80 y 443 del servidor. La app usa el **8080**, atado solo a la IP de la red local.
+
+### Docker con o sin sudo
+
+`./prod` elige solo cómo llamar a Docker, en este orden, y lo usa en todo el comando:
+
+1. **Con el grupo `docker`** (`groups` lo muestra): `docker` directo, sin `sudo` y sin contraseña.
+   Se activa con `sudo usermod -aG docker $USER` y volviendo a entrar. Ojo: el grupo `docker`
+   equivale a tener root.
+2. **Sin el grupo, con la credencial de sudo guardada** (o sin contraseña en sudoers):
+   `sudo -n docker`. Nunca pregunta: si la credencial caduca a mitad de la ejecución (en
+   Ubuntu, unos 15 minutos sin usar `sudo`), la llamada siguiente falla en lugar de preguntar.
+3. **Sin el grupo y sin credencial guardada, con terminal:** `sudo docker`. Pide la contraseña
+   al empezar y puede volver a pedirla **a mitad de la ejecución** si la credencial caduca
+   durante un paso largo (por ejemplo, una construcción sin caché). Sin terminal (un script)
+   no se puede pedir y `./prod` se niega con «no se puede hablar con Docker».
+
+En el servidor real se usa el modo 2 o el 3. Para no tener una pregunta de contraseña a mitad
+del despliegue, ejecuta `sudo -v` justo antes (`sudo -v && ./prod deploy`): así se usa el modo
+2. Cuando `deploy` se relanza tras un `git pull` con commits nuevos (sección 3), el script
+nuevo vuelve a elegir y, con la contraseña ya dada, queda en el modo 2. Los límites de tiempo
+de los pasos con la base también corren bajo ese mismo `sudo`
+(sección 5). Los comandos `docker …` que esta guía pide escribir a mano (secciones 4, 8 y 9)
+llevan `sudo` delante si tu usuario no está en el grupo `docker`.
 
 Qué queda corriendo: tres contenedores (`web` con nginx, `app` con PHP-FPM, `db` con PostgreSQL 18),
 con límites de memoria de 128 MB, 768 MB y 1.5 GB. No hay programador de tareas, ni cola, ni correo.
@@ -271,7 +295,8 @@ Para pasar a HTTPS (en el mismo puerto 8080):
 
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|
-| `no se puede hablar con Docker` | El usuario no está en el grupo `docker` | `sudo usermod -aG docker $USER`, cerrar sesión y volver a entrar |
+| `no se puede hablar con Docker` | Docker no está en marcha, o el usuario no está en el grupo `docker` y no hay terminal para pedir la contraseña de `sudo` | `sudo systemctl status docker`; ejecutar `./prod` en una sesión SSH interactiva o antes `sudo -v`; o entrar al grupo (sección 1) |
+| `sudo: a password is required` a mitad de un comando | Sin el grupo `docker`, la credencial de `sudo` caducó durante un paso largo (modo 2 de la sección 1) | `sudo -v` y repetir el comando; si fue en `deploy`, revisar `./prod status` antes |
 | `deploy` dice que hay `CHANGE_ME` | `.env.prod` incompleto | Completar `.env.prod` |
 | `deploy` se niega por archivos modificados | Se editó un archivo versionado en el servidor | Seguir los pasos que imprime (sección 3): `git diff HEAD > ~/arreglo-servidor.patch`, commit en el PC de desarrollo, `git checkout HEAD -- <archivo>` |
 | `no se pudo comprobar si la base tiene datos` | `db` no responde, o el cliente de Docker se colgó (límite de 30 s) | `./prod status` y `./prod logs db`; ver sección 11 |
