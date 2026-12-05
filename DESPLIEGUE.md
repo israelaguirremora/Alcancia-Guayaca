@@ -107,19 +107,31 @@ cd ~/Projects/alcancia-guayaca
 `deploy` hace, en orden:
 
 1. Comprueba: rama `main`, ningún archivo versionado modificado, `.env.prod` completo
-   (sin `CHANGE_ME`, `APP_ENV=production`, `APP_DEBUG=false`) y al menos 2 GB libres.
+   (sin `CHANGE_ME`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY` con `base64:` y
+   32 bytes) y al menos 2 GB libres.
 2. `git pull --ff-only` (nunca hace commit ni push).
 3. Construye las imágenes con el nuevo sha y recuerda el anterior en `.deploy-state`.
-4. Si la base tiene tablas, hace un respaldo `predeploy`; si falla, cancela sin cambiar nada.
+4. Cuenta las tablas de la base (límite de 30 s): con tablas hace un respaldo `predeploy`
+   (si falla, cancela sin cambiar nada); con cero no respalda (primer despliegue); si no
+   puede comprobarlo, cancela antes del modo mantenimiento («no se pudo comprobar si la
+   base tiene datos; no se despliega») y sugiere `./prod status`.
 5. Modo mantenimiento, arranca la versión nueva, `migrate --force`, sale de mantenimiento.
 6. Comprueba `/up` e imprime el sha desplegado.
 
 Si una migración falla, la app queda en mantenimiento y el script explica qué hacer.
 Las migraciones nunca se revierten solas.
 
-Si `deploy` se niega porque hay archivos versionados modificados: en el servidor no se edita
-código. Guarda una copia fuera del repositorio si te sirve, descarta el cambio con
-`git restore <archivo>` y haz el cambio en el PC de desarrollo.
+Si `deploy` se niega porque hay archivos versionados modificados, lista los archivos y no
+toca nada. En el servidor no se edita código; si fue un **arreglo de emergencia**:
+
+```bash
+git diff > ~/arreglo-servidor.patch   # 1. guarda el arreglo
+# 2. cópialo al PC de desarrollo (scp), aplícalo (git apply) y haz commit y push ESE MISMO DÍA
+git checkout -- <archivo>             # 3. descártalo en el servidor
+./prod deploy                         # 4. vuelve a desplegar (ya con el arreglo desde git)
+```
+
+Nada se guarda ni se descarta de forma automática.
 
 ## 4. Volver a la versión anterior
 
@@ -155,8 +167,23 @@ archivos `600`). Cada respaldo son dos archivos con el mismo nombre:
 | `predeploy` | antes de cada `deploy` con datos y antes de cada `restore` | los últimos 8 |
 | `manual` | `./prod backup` | todos (nunca se borran solos) |
 
-Los respaldos no están cifrados y están en el mismo servidor: si el disco muere, se pierden.
-Copiarlos a otro equipo de vez en cuando es responsabilidad tuya.
+Límites aceptados hoy:
+
+- Los respaldos no están cifrados y están en el mismo disco del servidor: si el disco muere,
+  se pierden. Copiarlos a otro equipo de vez en cuando es responsabilidad tuya.
+- El timer semanal no avisa si falla. Los lunes revisa que haya un `weekly` nuevo y que el
+  servicio terminara bien:
+  `ls -1t ~/backups/alcancia-guayaca | head` y
+  `journalctl -u alcancia-guayaca-backup.service -n 30 --no-pager`.
+- El timer no verifica los respaldos: ejecuta `./prod verify-backup` de vez en cuando.
+
+Límites de tiempo: el conteo de tablas del despliegue se corta a los 30 s; `pg_dump`, la
+comprobación con `pg_restore --list` y los pasos de `verify-backup` que usan la base, a los
+10 minutos (cada espera de la base desechable, a los 30 s). Al cortarse, el mensaje dice qué
+paso fue y se mata con SIGKILL todo el árbol del cliente de Docker (también bajo `sudo`). Un
+`pg_dump` cortado borra su archivo temporal y el respaldo falla. El servicio de systemd tiene
+`TimeoutStartSec=30min`. Si actualizas `docker/prod/systemd/`, vuelve a ejecutar
+`./prod install-timer` (instala las unidades y hace `daemon-reload`).
 
 ```bash
 ./prod backup                       # respaldo manual
@@ -177,6 +204,18 @@ restaura y vuelve a arrancar. Si el respaldo es de otra versión del código, el
 vuelve a esa versión con `./prod rollback <sha>` o despliega para migrar.
 
 Si alguna vez se pierde `.env.prod`, se recupera del `.env` que acompaña al respaldo.
+
+### Probar los límites de tiempo
+
+Simula un paso colgado: un `sleep 59` en el contenedor `db` con un límite corto.
+
+```bash
+time ./prod test-timeout 5       # debe cortarse a los ~5 s y decir «No quedó ningún proceso…»
+ps -ef | grep -E '[d]ocker(-compose| compose)'   # no debe aparecer ningún «exec -T db sleep 59»
+```
+
+El `sleep` dentro del contenedor sigue hasta terminar (menos de un minuto); lo que se mata es
+el cliente de Docker en el servidor.
 
 ## 6. Lo que NUNCA se hace
 
@@ -223,10 +262,13 @@ Para pasar a HTTPS (en el mismo puerto 8080):
 |---|---|---|
 | `no se puede hablar con Docker` | El usuario no está en el grupo `docker` | `sudo usermod -aG docker $USER`, cerrar sesión y volver a entrar |
 | `deploy` dice que hay `CHANGE_ME` | `.env.prod` incompleto | Completar `.env.prod` |
-| `deploy` se niega por archivos modificados | Se editó un archivo versionado en el servidor | `git status`; copiar lo que sirva fuera; `git restore <archivo>` |
+| `deploy` se niega por archivos modificados | Se editó un archivo versionado en el servidor | Seguir los pasos que imprime (sección 3): `git diff > ~/arreglo-servidor.patch`, commit en el PC de desarrollo, `git checkout -- <archivo>` |
+| `no se pudo comprobar si la base tiene datos` | `db` no responde, o el cliente de Docker se colgó (límite de 30 s) | `./prod status` y `./prod logs db`; ver sección 11 |
+| `se agotó el tiempo límite (…) en el paso «…»` | Un paso con la base se colgó o tardó demasiado | Ver sección 11; repetir con `</dev/null` |
 | Error al publicar el puerto 8080 | Otro programa usa el puerto o la IP de `APP_BIND_ADDR` no es del servidor | `sudo ss -tlnp \| grep 8080`; revisar la IP con `ip -4 addr`; cambiar `APP_PORT` y `APP_URL` si hace falta |
 | `web no quedó sano` | La app no arranca (clave vacía, error de PHP) | `./prod logs app` y `./prod logs web` |
 | `APP_KEY está vacío` | Falta la clave | `./prod keygen` y pegarla en `.env.prod` |
+| `APP_KEY no empieza con «base64:»` o `no es válida` | Clave escrita a mano o incompleta (la app daría HTTP 500: «Unsupported cipher or incorrect key length») | `./prod keygen` y pegar la línea completa |
 | Página «503 Service Unavailable» que no se va | La app quedó en mantenimiento (migración fallida o despliegue cortado) | Revisar `./prod logs app`; cuando esté bien: `./prod artisan up` |
 | «419 Page Expired» al entrar | Se entra por una URL distinta de `APP_URL`, o la sesión caducó | Entrar por la URL de `APP_URL` y recargar |
 | «429 Too Many Requests» al entrar | Límite de nginx: 10 intentos de inicio de sesión por minuto por IP | Esperar un minuto |
@@ -256,3 +298,29 @@ las imágenes, dos despliegues seguidos, rollback, respaldos, verificación y re
 contra una pila desechable. Docker Engine en el servidor puede comportarse distinto en detalles
 (por ejemplo, la rotación de registros y la IP de origen que ve nginx); si algo falla en el
 primer despliegue, revisa `./prod logs` y la tabla de problemas.
+
+## 11. `docker compose exec` se cuelga con `sudo`
+
+Visto en el servidor (Docker Engine con el plugin compose, `./prod` usando `sudo docker compose`
+porque el usuario no está en el grupo `docker`). Mismo comando
+(`exec -T db sh -c 'psql … -tAc "select 1"'`):
+
+| stdin | stdout | Resultado |
+|---|---|---|
+| cerrado | terminal | bien |
+| terminal | terminal | bien |
+| cerrado | capturado (`$(…)`) | bien |
+| terminal | capturado (`$(…)`) | **se cuelga** |
+| terminal | a un archivo | **se cuelga** |
+
+Dentro del contenedor el comando ya terminó; es el cliente el que no vuelve. El cliente colgado
+ignora SIGTERM (`sudo timeout 20 …` no lo corta) y solo muere con SIGKILL (el `docker compose` y
+el hijo `docker-compose` del plugin). Excepción sin explicar del todo: `exec -T app php artisan
+down >/dev/null 2>&1` (stdin terminal, stdout a `/dev/null`) no se colgó; la regla podría ser más
+estrecha que la tabla. Con systemd (sin terminal, sin `sudo`) el respaldo semanal funciona.
+
+Qué hace `./prod`: cada llamada a Docker que no lee stdin lleva `</dev/null`; las que leen un
+archivo (`restore`, `pg_restore --list`) lo conservan, y las interactivas (`psql`, `shell`,
+`artisan`, `usuario:crear`) usan la terminal. Además, los pasos con la base tienen límite de
+tiempo (sección 5). Si un comando de `./prod` se cuelga de todos modos, córtalo y repítelo con
+stdin cerrado, por ejemplo `./prod backup manual </dev/null`.
