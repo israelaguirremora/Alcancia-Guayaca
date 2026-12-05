@@ -415,10 +415,12 @@ Error: hay archivos versionados modificados en el servidor; no se despliega.
 $changed
 
 En el servidor solo se edita .env.prod. Si fue un arreglo de emergencia:
-  1. Guarda el arreglo:       git diff > ~/arreglo-servidor.patch
+  1. Guarda el arreglo:       git diff HEAD > ~/arreglo-servidor.patch
+     (HEAD incluye también los cambios ya agregados con git add)
   2. Cópialo al PC de desarrollo y haz commit allí ese mismo día
      (por ejemplo: scp, luego git apply arreglo-servidor.patch, commit y push).
-  3. Descártalo aquí:         git checkout -- <archivo>
+  3. Descártalo aquí:         git checkout HEAD -- <archivo>
+     (solo archivos versionados de la lista de arriba; los deja como en HEAD)
   4. Vuelve a ejecutar:       ./prod deploy
 Nada se guarda ni se descarta solo.
 EOF

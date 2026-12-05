@@ -132,11 +132,15 @@ Si `deploy` se niega porque hay archivos versionados modificados, lista los arch
 toca nada. En el servidor no se edita código; si fue un **arreglo de emergencia**:
 
 ```bash
-git diff > ~/arreglo-servidor.patch   # 1. guarda el arreglo
+git diff HEAD > ~/arreglo-servidor.patch   # 1. guarda el arreglo (también lo agregado con git add)
 # 2. cópialo al PC de desarrollo (scp), aplícalo (git apply) y haz commit y push ESE MISMO DÍA
-git checkout -- <archivo>             # 3. descártalo en el servidor
-./prod deploy                         # 4. vuelve a desplegar (ya con el arreglo desde git)
+git checkout HEAD -- <archivo>             # 3. descártalo en el servidor (vuelve a como está en HEAD)
+./prod deploy                              # 4. vuelve a desplegar (ya con el arreglo desde git)
 ```
+
+`git diff HEAD` y `git checkout HEAD -- <archivo>` cubren también los cambios agregados con
+`git add`; `git checkout -- <archivo>` sin `HEAD` restauraría desde el índice y los dejaría.
+Úsalo solo con los archivos versionados que lista `deploy`.
 
 Nada se guarda ni se descarta de forma automática.
 
@@ -269,7 +273,7 @@ Para pasar a HTTPS (en el mismo puerto 8080):
 |---|---|---|
 | `no se puede hablar con Docker` | El usuario no está en el grupo `docker` | `sudo usermod -aG docker $USER`, cerrar sesión y volver a entrar |
 | `deploy` dice que hay `CHANGE_ME` | `.env.prod` incompleto | Completar `.env.prod` |
-| `deploy` se niega por archivos modificados | Se editó un archivo versionado en el servidor | Seguir los pasos que imprime (sección 3): `git diff > ~/arreglo-servidor.patch`, commit en el PC de desarrollo, `git checkout -- <archivo>` |
+| `deploy` se niega por archivos modificados | Se editó un archivo versionado en el servidor | Seguir los pasos que imprime (sección 3): `git diff HEAD > ~/arreglo-servidor.patch`, commit en el PC de desarrollo, `git checkout HEAD -- <archivo>` |
 | `no se pudo comprobar si la base tiene datos` | `db` no responde, o el cliente de Docker se colgó (límite de 30 s) | `./prod status` y `./prod logs db`; ver sección 11 |
 | `se agotó el tiempo límite (…) en el paso «…»` | Un paso con la base se colgó o tardó demasiado | Ver sección 11; repetir con `</dev/null` |
 | Error al publicar el puerto 8080 | Otro programa usa el puerto o la IP de `APP_BIND_ADDR` no es del servidor | `sudo ss -tlnp \| grep 8080`; revisar la IP con `ip -4 addr`; cambiar `APP_PORT` y `APP_URL` si hace falta |
