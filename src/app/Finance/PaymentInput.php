@@ -9,6 +9,7 @@ use DateTimeInterface;
 /**
  * The movement that pays an occurrence (same data as the movement form).
  * Expenses and incomes use $account; contributions use $from and $to.
+ * $fee is the optional transfer fee (expenses and contributions only).
  */
 final class PaymentInput
 {
@@ -21,5 +22,6 @@ final class PaymentInput
         public readonly ?Account $from = null,
         public readonly ?Account $to = null,
         public readonly ?string $note = null,
+        public readonly ?Money $fee = null,
     ) {}
 }

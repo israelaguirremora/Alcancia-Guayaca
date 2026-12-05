@@ -27,6 +27,8 @@ class DefaultCatalogService
         'Mascotas',
         'Regalos y donaciones',
         'Impuestos, multas y comisiones',
+        // Transfer fees go here (CategoryService::FEE_CATEGORY_NAME).
+        CategoryService::FEE_CATEGORY_NAME,
         'Otros',
     ];
 

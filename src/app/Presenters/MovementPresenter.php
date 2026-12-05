@@ -47,7 +47,8 @@ class MovementPresenter
         $filterAccount = is_numeric($accountId) ? $accountOptions->firstWhere('id', (int) $accountId) : null;
 
         $query = Transaction::query()
-            ->with(['account', 'category.parent', 'refundOf.account', 'refundOf.category.parent'])
+            ->with(['account', 'category.parent', 'refundOf.account', 'refundOf.category.parent', 'fee', 'feeOf'])
+            ->withExists('paidOccurrence')
             ->where('type', '!=', TransactionType::TransferIn->value)
             ->whereBetween('occurred_on', [$selected->toDateString(), $selected->endOfMonth()->toDateString()])
             ->orderByDesc('occurred_on')
@@ -175,6 +176,9 @@ class MovementPresenter
         $category = $row->category;
         $expense = $kind === 'refund' ? $row->refundOf : null;
         $expenseRefunded = $kind === 'expense' ? ($refunded[$row->id] ?? 0) : 0;
+        $isFee = $row->isFee();
+        $fee = $row->fee;
+        $parent = $isFee ? $row->feeOf : null;
 
         return [
             'id' => $row->id,
@@ -207,11 +211,22 @@ class MovementPresenter
                 : null,
             'refunded_label' => $expenseRefunded > 0 ? 'Reembolsado: '.Money::fromCents($expenseRefunded)->format() : null,
             'has_refunds' => $expenseRefunded > 0,
+            // A fee row is locked: it is edited or deleted only through its parent.
+            'is_fee' => $isFee,
+            'fee_of' => $parent === null ? null : [
+                'id' => $parent->id,
+                'label' => ($parent->isTransfer() ? 'Comisión de la transferencia de ' : 'Comisión del pago de ')
+                    .Money::fromCents($parent->amount_cents)->format().' del '.SpanishDate::short($parent->occurred_on),
+            ],
+            'fee_label' => $fee === null ? null : 'Comisión: '.Money::fromCents($fee->amount_cents)->format(),
+            // Transfers always; an expense when it paid an occurrence or already has a fee.
+            'fee_editable' => ! $isFee && ($kind === 'transfer'
+                || ($kind === 'expense' && ($fee !== null || (bool) $row->getAttribute('paid_occurrence_exists')))),
             // Expense summary for the "Reembolso" tab: for an expense, while
             // something is left to refund; for a refund, its expense without
             // this refund (the most the refund can be edited to).
             'refund' => match (true) {
-                $kind === 'expense' && $row->amount_cents > $expenseRefunded => $this->refunds->expense($row, $expenseRefunded),
+                $kind === 'expense' && ! $isFee && $row->amount_cents > $expenseRefunded => $this->refunds->expense($row, $expenseRefunded),
                 $expense !== null => $this->refunds->expense($expense, ($refunded[$expense->id] ?? 0) - $row->amount_cents),
                 default => null,
             },
@@ -226,6 +241,7 @@ class MovementPresenter
                 'to_account_id' => $kind === 'transfer' ? $incoming?->account_id : null,
                 'category_id' => $row->category_id,
                 'nature' => $row->nature?->value,
+                'fee' => $fee === null ? '' : str_replace(',', '', Money::fromCents($fee->amount_cents)->format()),
             ],
             // Accounts involved, so the form can show archived ones as they are.
             'accounts' => array_values(array_filter([

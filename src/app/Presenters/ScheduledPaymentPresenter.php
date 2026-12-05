@@ -207,6 +207,8 @@ class ScheduledPaymentPresenter
                 'to_account_id' => $type === 'transfer' ? $account?->id : null,
                 'category_id' => $type === 'transfer' ? null : $category?->id,
                 'nature' => $type === 'expense' ? $template->nature?->value : null,
+                // The template's default fee; editable on each payment.
+                'fee' => $type !== 'income' && $template->fee_amount_cents !== null ? $this->plain($template->fee_amount_cents) : '',
             ],
         ];
     }
@@ -249,6 +251,7 @@ class ScheduledPaymentPresenter
                 'category_id' => $template->category_id,
                 'nature' => $template->nature?->value,
                 'alert_days_before' => (string) $template->alert_days_before,
+                'fee_amount' => $template->fee_amount_cents === null ? '' : $this->plain($template->fee_amount_cents),
             ],
         ];
     }

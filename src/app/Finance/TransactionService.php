@@ -30,6 +30,17 @@ use Throwable;
  * and are never dated before it. The expense row is locked (FOR UPDATE)
  * while its refunds are checked and written, so concurrent refunds cannot
  * go over the remaining amount.
+ *
+ * Transfer fees: an optional fixed fee on an expense that pays an occurrence
+ * or on a transfer is a separate expense row (fee_of_id) on the parent's
+ * source account, same date, category "Comisiones bancarias", nature
+ * necessary. It is written in the same database transaction and under the
+ * same balance guard as its parent (the source must cover amount + fee),
+ * follows the parent's date and source account, and is soft deleted with
+ * it. A fee row is never edited, deleted or refunded on its own, and is
+ * never the parent of another fee. Which expenses may carry a fee in the
+ * forms is decided by the form requests; this service accepts a fee on any
+ * expense or transfer.
  */
 class TransactionService
 {
@@ -43,7 +54,20 @@ class TransactionService
 
     public const EXPENSE_HAS_REFUNDS = 'Este gasto tiene reembolsos activos. Da de baja primero los reembolsos.';
 
-    public function __construct(private BalanceService $balances) {}
+    public const FEE_NOTE = 'Comisión de transferencia';
+
+    public const FEE_LOCKED = 'Esta comisión se gestiona desde su movimiento principal: edítalo o dalo de baja ahí.';
+
+    public const FEE_NOT_REFUNDABLE = 'Una comisión de transferencia no se puede reembolsar.';
+
+    public const FEE_NOT_ALLOWED = 'La comisión de transferencia solo aplica a pagos y transferencias.';
+
+    public const FEE_CHAIN = 'Una comisión no puede tener su propia comisión.';
+
+    public function __construct(
+        private BalanceService $balances,
+        private CategoryService $categories,
+    ) {}
 
     public function recordIncome(
         Account $account,
@@ -55,6 +79,9 @@ class TransactionService
         return $this->recordSingle(TransactionType::Income, $account, $category, $amount, $occurredOn, null, $note);
     }
 
+    /**
+     * @param  Money|null  $fee  optional transfer fee (null or zero: none)
+     */
     public function recordExpense(
         Account $account,
         ?Category $category,
@@ -62,15 +89,17 @@ class TransactionService
         DateTimeInterface|string $occurredOn,
         ?Nature $nature = null,
         ?string $note = null,
+        ?Money $fee = null,
     ): Transaction {
-        return $this->recordSingle(TransactionType::Expense, $account, $category, $amount, $occurredOn, $nature, $note);
+        return $this->recordSingle(TransactionType::Expense, $account, $category, $amount, $occurredOn, $nature, $note, $fee);
     }
 
     /**
      * Move money between two accounts: one transfer_out row on the source and
      * one transfer_in row on the destination, sharing a transfer_id.
      * Paying a credit card is a transfer to it (not an expense); overpaying is
-     * allowed. Transfers from a credit card are not allowed.
+     * allowed. Transfers from a credit card are not allowed. An optional fee
+     * is charged to the source account on top of $amount (what arrives).
      */
     public function recordTransfer(
         Account $from,
@@ -78,10 +107,11 @@ class TransactionService
         Money $amount,
         DateTimeInterface|string $occurredOn,
         ?string $note = null,
+        ?Money $fee = null,
     ): Transfer {
         [$date, $note] = $this->validateTransfer($from, $to, $amount, $occurredOn, $note);
 
-        return $this->guardBalances([$from, $to], function () use ($from, $to, $amount, $date, $note) {
+        return $this->guardBalances([$from, $to], function () use ($from, $to, $amount, $date, $note, $fee) {
             $transferId = (string) Str::uuid();
 
             $out = Transaction::create([
@@ -104,12 +134,16 @@ class TransactionService
                 'transfer_id' => $transferId,
             ]);
 
+            $this->syncFee($out, $fee);
+
             return new Transfer($transferId, $out, $in);
         });
     }
 
     /**
      * Update an income or an expense. Its type is kept; all rules are revalidated.
+     * The fee of an expense is set to $fee: changed, added, or removed when
+     * null or zero.
      */
     public function update(
         Transaction $transaction,
@@ -119,8 +153,10 @@ class TransactionService
         DateTimeInterface|string $occurredOn,
         ?Nature $nature = null,
         ?string $note = null,
+        ?Money $fee = null,
     ): Transaction {
         $this->ensureNotDeleted($transaction);
+        $this->ensureNotFee($transaction);
 
         if ($transaction->isTransfer()) {
             throw new FinanceException('Una transferencia se edita con la operación de transferencias.');
@@ -133,7 +169,7 @@ class TransactionService
         $this->ensureSameOwner($transaction, $account);
         [$date, $note] = $this->validateSingle($transaction->type, $account, $category, $amount, $occurredOn, $nature, $note);
 
-        return $this->guardBalances([$transaction->account, $account], function () use ($transaction, $account, $category, $amount, $date, $nature, $note) {
+        return $this->guardBalances([$transaction->account, $account], function () use ($transaction, $account, $category, $amount, $date, $nature, $note, $fee) {
             if ($transaction->type === TransactionType::Expense) {
                 $this->ensureExpenseCoversRefunds($transaction, $amount, $date);
             }
@@ -147,6 +183,8 @@ class TransactionService
                 'note' => $note,
             ]);
 
+            $this->syncFee($transaction, $fee);
+
             // The cached relation may point to the previous account.
             $transaction->unsetRelation('account');
 
@@ -155,7 +193,8 @@ class TransactionService
     }
 
     /**
-     * Update both rows of a transfer at once. All rules are revalidated.
+     * Update both rows of a transfer at once. All rules are revalidated. The
+     * fee is set to $fee: changed, added, or removed when null or zero.
      */
     public function updateTransfer(
         Transaction $transaction,
@@ -164,6 +203,7 @@ class TransactionService
         Money $amount,
         DateTimeInterface|string $occurredOn,
         ?string $note = null,
+        ?Money $fee = null,
     ): Transfer {
         $this->ensureNotDeleted($transaction);
 
@@ -176,7 +216,7 @@ class TransactionService
 
         $current = Account::whereIn('id', Transaction::where('transfer_id', $transaction->transfer_id)->select('account_id'))->get()->all();
 
-        return $this->guardBalances([...$current, $from, $to], function () use ($transaction, $from, $to, $amount, $date, $note) {
+        return $this->guardBalances([...$current, $from, $to], function () use ($transaction, $from, $to, $amount, $date, $note, $fee) {
             [$out, $in] = $this->transferRows($transaction->transfer_id);
 
             $out->update([
@@ -193,6 +233,8 @@ class TransactionService
                 'note' => $note,
             ]);
 
+            $this->syncFee($out, $fee);
+
             $transaction->refresh();
 
             return new Transfer($transaction->transfer_id, $out, $in);
@@ -201,10 +243,12 @@ class TransactionService
 
     /**
      * Soft delete a movement. Deleting either row of a transfer deletes both.
+     * The fee of the movement is deleted with it.
      */
     public function delete(Transaction $transaction): void
     {
         $this->ensureNotDeleted($transaction);
+        $this->ensureNotFee($transaction);
 
         // A rejected delete rolls the database back, but Eloquent already set
         // deleted_at on this instance: put its in-memory state back too.
@@ -233,6 +277,7 @@ class TransactionService
                     }
                 }
 
+                $this->syncFee($transaction, null);
                 $transaction->delete();
             }, deleting: true);
 
@@ -242,7 +287,10 @@ class TransactionService
         $accounts = Account::whereIn('id', Transaction::where('transfer_id', $transaction->transfer_id)->select('account_id'))->get()->all();
 
         $this->guardBalances($accounts, function () use ($transaction) {
-            foreach ($this->transferRows($transaction->transfer_id) as $row) {
+            $rows = $this->transferRows($transaction->transfer_id);
+            $this->syncFee($rows[0], null);
+
+            foreach ($rows as $row) {
                 $row->delete();
             }
 
@@ -359,6 +407,10 @@ class TransactionService
             throw new FinanceException(self::REFUND_ONLY_EXPENSES);
         }
 
+        if ($expense->isFee()) {
+            throw new FinanceException(self::FEE_NOT_REFUNDABLE);
+        }
+
         $remaining = $this->refundableCents($expense, $exceptRefundId);
 
         if ($remaining <= 0) {
@@ -418,19 +470,72 @@ class TransactionService
         DateTimeInterface|string $occurredOn,
         ?Nature $nature,
         ?string $note,
+        ?Money $fee = null,
     ): Transaction {
         [$date, $note] = $this->validateSingle($type, $account, $category, $amount, $occurredOn, $nature, $note);
 
-        return $this->guardBalances([$account], fn () => Transaction::create([
-            'user_id' => $account->user_id,
-            'account_id' => $account->id,
-            'category_id' => $category?->id,
-            'type' => $type,
-            'amount_cents' => $amount->cents,
-            'occurred_on' => $date,
-            'nature' => $nature,
-            'note' => $note,
-        ]));
+        return $this->guardBalances([$account], function () use ($type, $account, $category, $amount, $date, $nature, $note, $fee) {
+            $transaction = Transaction::create([
+                'user_id' => $account->user_id,
+                'account_id' => $account->id,
+                'category_id' => $category?->id,
+                'type' => $type,
+                'amount_cents' => $amount->cents,
+                'occurred_on' => $date,
+                'nature' => $nature,
+                'note' => $note,
+            ]);
+
+            $this->syncFee($transaction, $fee);
+
+            return $transaction;
+        });
+    }
+
+    /**
+     * Make the fee row of $parent match $fee: create, update (amount, and
+     * the parent's source account and date) or soft delete it (null or
+     * zero). Must run inside the parent's balance guard.
+     */
+    private function syncFee(Transaction $parent, ?Money $fee): void
+    {
+        $existing = Transaction::query()->where('fee_of_id', $parent->id)->lockForUpdate()->first();
+
+        if ($fee === null || ! $fee->isPositive()) {
+            $existing?->delete();
+
+            return;
+        }
+
+        if ($parent->isFee()) {
+            throw new FinanceException(self::FEE_CHAIN);
+        }
+
+        if ($parent->type !== TransactionType::Expense && $parent->type !== TransactionType::TransferOut) {
+            throw new FinanceException(self::FEE_NOT_ALLOWED);
+        }
+
+        $attributes = [
+            'account_id' => $parent->account_id,
+            'amount_cents' => $fee->cents,
+            'occurred_on' => $parent->occurred_on->toDateString(),
+        ];
+
+        if ($existing !== null) {
+            $existing->update($attributes);
+
+            return;
+        }
+
+        Transaction::create([
+            ...$attributes,
+            'user_id' => $parent->user_id,
+            'type' => TransactionType::Expense,
+            'category_id' => $this->categories->feeCategory()->id,
+            'nature' => Nature::Necessary,
+            'note' => self::FEE_NOTE,
+            'fee_of_id' => $parent->id,
+        ]);
     }
 
     /**
@@ -589,6 +694,13 @@ class TransactionService
         }
 
         return $note;
+    }
+
+    private function ensureNotFee(Transaction $transaction): void
+    {
+        if ($transaction->isFee()) {
+            throw new FinanceException(self::FEE_LOCKED);
+        }
     }
 
     private function ensureNotDeleted(Transaction $transaction): void

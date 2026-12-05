@@ -66,6 +66,10 @@ abstract class TemplateRequest extends FormRequest
             'alert_days_before' => $this->kind() === PaymentKind::Income->value
                 ? ['exclude']
                 : ['required', 'integer', 'between:0,'.ScheduledPaymentService::ALERT_DAYS_MAX],
+            // Default transfer fee (empty or zero: none). Incomes have none.
+            'fee_amount' => $this->kind() === PaymentKind::Income->value
+                ? ['exclude']
+                : ['nullable', new MoneyAmount],
         ];
     }
 
@@ -106,6 +110,7 @@ abstract class TemplateRequest extends FormRequest
             'category_id' => 'categoría',
             'nature' => 'naturaleza',
             'alert_days_before' => 'avisar con anticipación (días)',
+            'fee_amount' => 'comisión de transferencia',
         ];
     }
 
@@ -118,6 +123,7 @@ abstract class TemplateRequest extends FormRequest
         $range = $this->validated('amount_mode') === 'range';
         $accountId = $this->validated('account_id');
         $categoryId = $this->validated('category_id');
+        $fee = $this->validated('fee_amount');
 
         return new TemplateData(
             name: $this->validated('name'),
@@ -135,6 +141,7 @@ abstract class TemplateRequest extends FormRequest
             category: $categoryId === null ? null : Category::findOrFail($categoryId),
             nature: $this->validated('nature'),
             alertDaysBefore: (int) ($this->validated('alert_days_before') ?? ScheduledPaymentService::ALERT_DAYS_DEFAULT),
+            feeAmount: $fee === null ? null : Money::parse($fee),
         );
     }
 }

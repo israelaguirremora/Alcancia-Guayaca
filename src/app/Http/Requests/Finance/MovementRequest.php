@@ -41,6 +41,15 @@ abstract class MovementRequest extends FormRequest
      */
     abstract public function movementType(): ?string;
 
+    /**
+     * Whether this form takes a transfer fee. By default only transfers;
+     * paying an occurrence and editing an expense that paid one widen it.
+     */
+    protected function feeAllowed(): bool
+    {
+        return $this->movementType() === self::TRANSFER;
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -57,6 +66,8 @@ abstract class MovementRequest extends FormRequest
             'amount' => ['required', new MoneyAmount, $this->positiveAmount(...)],
             'occurred_on' => ['required', 'date_format:Y-m-d', $this->notInTheFuture(...)],
             'note' => ['nullable', 'string', 'max:'.TransactionService::NOTE_MAX_LENGTH],
+            // Empty or zero: no fee.
+            'fee' => $this->feeAllowed() ? ['nullable', new MoneyAmount] : ['prohibited'],
         ];
 
         if ($type === self::TRANSFER) {
@@ -93,6 +104,7 @@ abstract class MovementRequest extends FormRequest
             'date_format' => 'El campo :attribute debe ser una fecha válida (AAAA-MM-DD).',
             'to_account_id.different' => 'La cuenta de origen y la de destino deben ser distintas.',
             'nature.required' => 'Elige la naturaleza del gasto: necesario, gusto o imprevisto.',
+            'fee.prohibited' => TransactionService::FEE_NOT_ALLOWED,
         ];
     }
 
@@ -111,12 +123,29 @@ abstract class MovementRequest extends FormRequest
             'to_account_id' => 'hacia',
             'category_id' => 'categoría',
             'nature' => 'naturaleza',
+            'fee' => 'comisión de transferencia',
         ];
     }
 
     public function amount(): Money
     {
         return Money::parse($this->validated('amount'));
+    }
+
+    /**
+     * The transfer fee, or null when empty, zero or not allowed.
+     */
+    public function fee(): ?Money
+    {
+        $value = $this->feeAllowed() ? $this->validated('fee') : null;
+
+        if ($value === null) {
+            return null;
+        }
+
+        $fee = Money::parse($value);
+
+        return $fee->isPositive() ? $fee : null;
     }
 
     public function occurredOn(): string

@@ -45,7 +45,7 @@ class MovementController extends Controller
                 ),
                 MovementRequest::TRANSFER => $this->movements->recordTransfer(
                     $request->fromAccount(), $request->toAccount(), $request->amount(),
-                    $request->occurredOn(), $request->note(),
+                    $request->occurredOn(), $request->note(), $request->fee(),
                 ),
             };
         }, 'Movimiento registrado.');
@@ -57,7 +57,7 @@ class MovementController extends Controller
             if ($transaction->isTransfer()) {
                 $this->movements->updateTransfer(
                     $transaction, $request->fromAccount(), $request->toAccount(),
-                    $request->amount(), $request->occurredOn(), $request->note(),
+                    $request->amount(), $request->occurredOn(), $request->note(), $request->fee(),
                 );
 
                 return;
@@ -65,7 +65,7 @@ class MovementController extends Controller
 
             $this->movements->update(
                 $transaction, $request->account(), $request->category(), $request->amount(),
-                $request->occurredOn(), $request->nature(), $request->note(),
+                $request->occurredOn(), $request->nature(), $request->note(), $request->fee(),
             );
         }, 'Movimiento actualizado.');
     }

@@ -32,6 +32,8 @@ class RefundPresenter
 
         $query = Transaction::query()
             ->ofType(TransactionType::Expense)
+            // A transfer fee is never refundable.
+            ->whereNull('transactions.fee_of_id')
             ->leftJoinSub($this->refundedTotals(), 'refunded', 'refunded.refund_of_id', '=', 'transactions.id')
             ->whereRaw('transactions.amount_cents - COALESCE(refunded.total, 0) > 0')
             ->select('transactions.*')

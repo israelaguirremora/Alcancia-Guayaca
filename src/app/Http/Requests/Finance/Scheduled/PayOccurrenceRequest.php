@@ -10,7 +10,8 @@ use App\Models\PaymentTemplate;
 /**
  * Paying an occurrence uses the movement form and its rules. The movement
  * type is forced by the template kind (a "type" field sent by the client is
- * ignored): expense, income, or a transfer for a contribution.
+ * ignored): expense, income, or a transfer for a contribution. Expenses
+ * and contributions take an optional transfer fee; incomes do not.
  */
 class PayOccurrenceRequest extends MovementRequest
 {
@@ -26,6 +27,11 @@ class PayOccurrenceRequest extends MovementRequest
         };
     }
 
+    protected function feeAllowed(): bool
+    {
+        return $this->movementType() !== self::INCOME;
+    }
+
     public function paymentInput(): PaymentInput
     {
         if ($this->movementType() === self::TRANSFER) {
@@ -35,6 +41,7 @@ class PayOccurrenceRequest extends MovementRequest
                 from: $this->fromAccount(),
                 to: $this->toAccount(),
                 note: $this->note(),
+                fee: $this->fee(),
             );
         }
 
@@ -45,6 +52,7 @@ class PayOccurrenceRequest extends MovementRequest
             category: $this->category(),
             nature: $this->nature(),
             note: $this->note(),
+            fee: $this->fee(),
         );
     }
 }

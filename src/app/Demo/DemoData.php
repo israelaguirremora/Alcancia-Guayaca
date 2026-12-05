@@ -225,7 +225,8 @@ class DemoData
         // Extra income, a transfer, the card payment and an investment contribution.
         $this->movements->recordIncome($savings, $extra, Money::parse('150'), $this->day(1, 16), 'Demo trabajo extra');
         $this->movements->recordTransfer($savings, $cash, Money::parse('100'), $this->day(1, 17), 'Demo retiro');
-        $this->movements->recordTransfer($checking, $card, Money::parse('91.60'), $this->day(1, 19), 'Demo pago de tarjeta');
+        // The card payment carries a transfer fee (its own expense row).
+        $this->movements->recordTransfer($checking, $card, Money::parse('91.60'), $this->day(1, 19), 'Demo pago de tarjeta', Money::parse('0.25'));
         $this->movements->recordTransfer($savings, $investment, Money::parse('500'), $this->day(1, 25), 'Demo aporte');
     }
 

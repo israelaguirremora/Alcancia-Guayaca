@@ -29,6 +29,28 @@ class CategoryService
     /** Partial unique index on (user_id, kind, coalesce(parent_id, 0), lower(btrim(name))) among active categories. */
     public const NAME_INDEX = 'categories_user_kind_parent_name_active_unique';
 
+    /** Expense category of transfer fees (see feeCategory). */
+    public const FEE_CATEGORY_NAME = 'Comisiones bancarias';
+
+    /**
+     * The category transfer fees go to: the owner's active expense category
+     * named FEE_CATEGORY_NAME (same normalization as the unique name rule),
+     * at any level, preferring a root and then the lowest id; created as a
+     * root on first use. Renaming it means the next fee creates a new one.
+     */
+    public function feeCategory(): Category
+    {
+        $found = Category::query()
+            ->active()
+            ->where('kind', CategoryKind::Expense->value)
+            ->whereRaw('lower(btrim(name)) = lower(?)', [self::FEE_CATEGORY_NAME])
+            ->orderByRaw('parent_id IS NOT NULL')
+            ->orderBy('id')
+            ->first();
+
+        return $found ?? $this->create(self::FEE_CATEGORY_NAME, CategoryKind::Expense);
+    }
+
     public function create(string $name, CategoryKind $kind, ?Category $parent = null): Category
     {
         $name = $this->cleanName($name);

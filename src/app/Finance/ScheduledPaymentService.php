@@ -32,6 +32,8 @@ class ScheduledPaymentService
 
     public const ALERT_DAYS_MAX = 30;
 
+    public const FEE_ON_INCOME = 'Un ingreso no lleva comisión de transferencia.';
+
     /** Months covered by the history: the current one and the two before. */
     public const HISTORY_MONTHS = 3;
 
@@ -59,7 +61,7 @@ class ScheduledPaymentService
 
     /**
      * Update the editable fields (name, duration, amount, days, account,
-     * category, nature, alert days). Past occurrences without a row are frozen first
+     * category, nature, alert days, default fee). Past occurrences without a row are frozen first
      * with their previous due date and amounts.
      */
     public function update(PaymentTemplate $template, TemplateData $data): PaymentTemplate
@@ -196,6 +198,8 @@ class ScheduledPaymentService
      * Record the movement that pays an occurrence and link it. The movement
      * type follows the template kind (expense, income or transfer to an
      * investment account). If TransactionService rejects it, nothing is saved.
+     * An optional fee (expenses and contributions) becomes its own expense
+     * row; the verdict compares only the movement amount, never the fee.
      */
     public function pay(PaymentTemplate $template, DateTimeInterface|string $period, PaymentInput $input): PaymentResult
     {
@@ -219,10 +223,14 @@ class ScheduledPaymentService
                 }
             }
 
+            if ($template->kind === PaymentKind::Income && $input->fee !== null && $input->fee->isPositive()) {
+                throw new FinanceException(self::FEE_ON_INCOME);
+            }
+
             $transaction = match ($template->kind) {
                 PaymentKind::Expense => $this->movements->recordExpense(
                     $this->required($input->account, 'Elige la cuenta con la que se pagó.'),
-                    $input->category, $input->amount, $input->occurredOn, $input->nature, $input->note,
+                    $input->category, $input->amount, $input->occurredOn, $input->nature, $input->note, $input->fee,
                 ),
                 PaymentKind::Income => $this->movements->recordIncome(
                     $this->required($input->account, 'Elige la cuenta en la que se depositó.'),
@@ -231,7 +239,7 @@ class ScheduledPaymentService
                 PaymentKind::Contribution => $this->movements->recordTransfer(
                     $this->required($input->from, 'Elige la cuenta de origen del aporte.'),
                     $this->investmentAccount($this->required($input->to, 'Elige la cuenta de inversión de destino.')),
-                    $input->amount, $input->occurredOn, $input->note,
+                    $input->amount, $input->occurredOn, $input->note, $input->fee,
                 )->out,
             };
 
@@ -470,6 +478,7 @@ class ScheduledPaymentService
         $this->validateCategory($kind, $data->category);
         $nature = $this->validateNature($kind, $data->nature);
         $alertDays = $this->validateAlertDays($kind, $data->alertDaysBefore);
+        $fee = $this->validateFee($kind, $data->feeAmount);
 
         return [
             'name' => $name,
@@ -487,7 +496,24 @@ class ScheduledPaymentService
             'category_id' => $data->category?->id,
             'nature' => $nature,
             'alert_days_before' => $alertDays,
+            'fee_amount_cents' => $fee,
         ];
+    }
+
+    /**
+     * Default transfer fee in cents: null when empty or zero. Incomes have none.
+     */
+    private function validateFee(PaymentKind $kind, ?Money $fee): ?int
+    {
+        if ($fee === null || ! $fee->isPositive()) {
+            return null;
+        }
+
+        if ($kind === PaymentKind::Income) {
+            throw new FinanceException(self::FEE_ON_INCOME);
+        }
+
+        return $fee->cents;
     }
 
     /**

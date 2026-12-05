@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finance;
 
+use App\Finance\TransactionService;
 use App\Finance\TransactionType;
 use App\Models\Transaction;
 use App\Rules\OwnedRecord;
@@ -31,6 +32,8 @@ class StoreRefundRequest extends RefundRequest
 
         if ($movement !== null && $movement->type !== TransactionType::Expense) {
             $fail('Solo se pueden reembolsar gastos.');
+        } elseif ($movement !== null && $movement->isFee()) {
+            $fail(TransactionService::FEE_NOT_REFUNDABLE);
         }
     }
 }
